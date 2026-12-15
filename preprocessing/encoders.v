@@ -169,6 +169,12 @@ pub fn (mut e OneHotEncoder) fit_transform(x [][]string) ![][]f64 {
 	return e.transform(x)
 }
 
+// get_feature_names_out returns the names of the output features.
+// It implements CategoricalTransformer.
+pub fn (e &OneHotEncoder) get_feature_names_out(input_names []string) ![]string {
+	return e.get_feature_names(input_names)
+}
+
 // get_feature_names returns the names of the output features
 pub fn (e &OneHotEncoder) get_feature_names(input_names []string) ![]string {
 	if !e.fitted {
@@ -262,4 +268,13 @@ pub fn (e &OrdinalEncoder) transform(x [][]string) ![][]f64 {
 pub fn (mut e OrdinalEncoder) fit_transform(x [][]string) ![][]f64 {
 	e.fit(x)!
 	return e.transform(x)
+}
+
+// get_feature_names_out preserves names because ordinal encoding keeps one
+// column per input feature. It implements CategoricalTransformer.
+pub fn (e &OrdinalEncoder) get_feature_names_out(input_features []string) ![]string {
+	if !e.fitted {
+		return errors.error('OrdinalEncoder must be fitted before get_feature_names_out', .efailed)
+	}
+	return identity_feature_names(input_features, e.n_features, 'OrdinalEncoder')
 }

@@ -46,6 +46,8 @@ then reuse its learned state for validation, test, and inference data.
 
 - **MatrixTransformer**: Common interface for fitted numeric transformations
 - **Pipeline**: Fits named transformations in sequence and tracks output feature names
+- **ColumnTransformer**: Applies separate numeric and categorical transformers to
+  selected columns and concatenates their outputs
 
 ## Quick Start
 
@@ -235,6 +237,54 @@ An empty feature-name slice asks the pipeline to generate `x0`, `x1`, etc.
 Transformers that change feature count, such as `PolynomialFeatures`, update
 the tracked names in their output order.
 
+### Mixing numeric and categorical columns
+
+`ColumnTransformer` applies one transformer per column group and concatenates
+the branch outputs (numeric specs first, then categorical specs). Fit it on
+training data; the branches keep their learned state for validation and
+inference. Columns not selected by any spec are dropped.
+
+```v
+import vsl.preprocessing
+
+training := preprocessing.FeatureTable{
+	numeric:     [[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]]
+	categorical: [['red'], ['blue'], ['red']]
+}
+mut columns := preprocessing.ColumnTransformer.new([
+	preprocessing.NumericColumnSpec{
+		name:        'age'
+		columns:     [0]
+		transformer: preprocessing.StandardScaler.new()
+	},
+	preprocessing.NumericColumnSpec{
+		name:        'income'
+		columns:     [1]
+		transformer: preprocessing.MinMaxScaler.new(0.0, 1.0)
+	},
+], [
+	preprocessing.CategoricalColumnSpec{
+		name:        'color'
+		columns:     [0]
+		transformer: preprocessing.OneHotEncoder.new(false)
+	},
+])!
+
+train_features := columns.fit_transform(training, ['age', 'income'], ['color'])!
+inference_features := columns.transform(preprocessing.FeatureTable{
+	numeric:     [[4.0, 40.0]]
+	categorical: [['blue']]
+})!
+names := columns.get_feature_names_out()!
+// names == ['age', 'income', 'color_red', 'color_blue']
+```
+
+The output is a numeric matrix that can be passed to `Pipeline` for further
+scaling or feature generation. `OneHotEncoder` and `OrdinalEncoder` implement
+`CategoricalTransformer`; `fit` state (including encoder categories) comes only
+from the training table. NaN numeric values and empty category strings are not
+treated specially here: impute them before a branch that cannot accept them.
+
 ## API Reference
 
 ### StandardScaler
@@ -305,13 +355,14 @@ state is held in memory; serialization remains outside this pipeline slice.
 
 ### OneHotEncoder
 
-| Method                           | Description                                    |
-|----------------------------------|------------------------------------------------|
-| `new(drop_first)`                | Creates encoder; drop_first for dummy encoding |
-| `fit(x)`                         | Learns categories for each feature             |
-| `transform(x)`                   | Applies one-hot encoding                       |
-| `fit_transform(x)`               | Fits and transforms in one step                |
-| `get_feature_names(input_names)` | Returns output feature names                   |
+| Method                              | Description                                            |
+|-------------------------------------|--------------------------------------------------------|
+| `new(drop_first)`                   | Creates encoder; drop_first for dummy encoding         |
+| `fit(x)`                            | Learns categories for each feature                     |
+| `transform(x)`                      | Applies one-hot encoding                               |
+| `fit_transform(x)`                  | Fits and transforms in one step                        |
+| `get_feature_names(input_names)`     | Returns output feature names                           |
+| `get_feature_names_out(input_names)` | Returns output feature names (CategoricalTransformer)  |
 
 ### Binner
 
@@ -363,8 +414,31 @@ state is held in memory; serialization remains outside this pipeline slice.
 `MatrixTransformer` requires `fit`, `transform`, and
 `get_feature_names_out`. `StandardScaler`, `MinMaxScaler`, `RobustScaler`,
 `SimpleImputer`, `PolynomialFeatures`, and `VarianceThreshold` implement it.
-String encoders and serialization are not yet integrated with this numeric
-pipeline.
+`ColumnTransformer` composes string encoders with this numeric pipeline:
+`OneHotEncoder` and `OrdinalEncoder` implement `CategoricalTransformer`, and
+the concatenated `ColumnTransformer` output can be passed to `Pipeline`.
+Scaler artifacts cover `StandardScaler` and `MinMaxScaler`; pipeline,
+`ColumnTransformer`, and encoder state are held in memory only.
+
+### ColumnTransformer
+
+| API                                                         | Description                                                          |
+|-------------------------------------------------------------|----------------------------------------------------------------------|
+| `FeatureTable{numeric, categorical}`                        | One batch; parts address columns by their own index                   |
+| `FeatureTable.new(numeric, categorical)`                    | Validates rectangular rows and equal row counts                      |
+| `NumericColumnSpec{name, columns, transformer}`             | Applies a `MatrixTransformer` to numeric columns                     |
+| `CategoricalColumnSpec{name, columns, transformer}`         | Applies a `CategoricalTransformer` to categorical columns            |
+| `ColumnTransformer.new(numeric_specs, categorical_specs)`   | Creates a column transformer with unique spec names                  |
+| `fit(table, numeric_names, categorical_names)`              | Fits every branch on training data; `[]` generates `x0`/`c0` names   |
+| `fit_transform(table, numeric_names, categorical_names)`    | Fits the branches and returns the training matrix                    |
+| `transform(table)`                                          | Reuses fitted state and validates the input schema                   |
+| `get_feature_names_out()`                                   | Returns concatenated output names in specification order             |
+
+Each input column may belong to at most one spec, and spec column indices must
+be in range. Unselected columns are dropped; the `remainder='passthrough'`
+mode is not supported. `transform` accepts an empty table as an empty inference
+batch. Branches are fitted in specification order, so later branches see only
+their own selected columns, never another branch's output.
 
 ## Integration with ML Pipeline
 

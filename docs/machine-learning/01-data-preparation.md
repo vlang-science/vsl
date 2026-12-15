@@ -90,6 +90,46 @@ The pipeline validates the input width on every transform and tracks names
 through feature-generating steps. Passing an empty name slice generates `x0`,
 `x1`, and so on.
 
+## Mixing numeric and categorical columns
+
+`ColumnTransformer` fits one transformer per column group and concatenates the
+outputs. Fit it on training data only, then reuse it for inference; encoder
+categories and scaler statistics stay fixed.
+
+```v
+import vsl.preprocessing
+
+training := preprocessing.FeatureTable{
+	numeric:     [[1.0, 10.0], [2.0, 20.0], [3.0, 30.0]]
+	categorical: [['red'], ['blue'], ['red']]
+}
+mut columns := preprocessing.ColumnTransformer.new([
+	preprocessing.NumericColumnSpec{
+		name:        'age'
+		columns:     [0]
+		transformer: preprocessing.StandardScaler.new()
+	},
+], [
+	preprocessing.CategoricalColumnSpec{
+		name:        'color'
+		columns:     [0]
+		transformer: preprocessing.OneHotEncoder.new(false)
+	},
+])!
+
+train_features := columns.fit_transform(training, ['age', 'income'], ['color'])!
+test_features := columns.transform(preprocessing.FeatureTable{
+	numeric:     [[4.0, 40.0]]
+	categorical: [['blue']]
+})!
+names := columns.get_feature_names_out()!
+```
+
+Unselected columns are dropped. NaN numeric values and empty category strings
+are passed to the branch transformer unchanged, so impute them first when the
+branch cannot accept them. The numeric output can be fed into `Pipeline` for
+additional scaling or polynomial features.
+
 ## Next Steps
 
 - [Clustering](02-clustering.md)
