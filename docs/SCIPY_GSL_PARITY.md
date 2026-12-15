@@ -52,9 +52,11 @@ Hermite, Laguerre, Chebyshev, Gegenbauer); hypergeometric functions and
 complex-argument special functions remain open in
 [#558](https://github.com/vlang-science/vsl/issues/558). In ML, `vsl.ml.PCA` now
 provides a portable fit/transform/inverse-transform implementation using the
-symmetric Jacobi eigensolver; `vsl.ml.Dbscan` adds density-based clustering
-with noise labels and `vsl.ml.GaussianMixture` adds seeded full-covariance EM;
-agglomerative clustering remains open in
+symmetric Jacobi eigensolver; `vsl.ml.TruncatedSVD` adds uncentered projection
+onto the top singular vectors; `vsl.ml.Dbscan` adds density-based clustering
+with noise labels, `vsl.ml.AgglomerativeClustering` adds single, complete,
+average, and Ward linkage, and `vsl.ml.GaussianMixture` adds seeded
+full-covariance EM; the clustering and decomposition family is tracked in
 [#518](https://github.com/vlang-science/vsl/issues/518). In
 `vsl.metrics`, sigmoid and isotonic calibration plus caller-partitioned
 cross-fitted calibration are available, as are one-vs-rest multiclass

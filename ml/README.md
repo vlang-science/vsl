@@ -61,6 +61,16 @@ K-Means Clustering is used for unsupervised learning to group data points into
 clusters. As an observer model, it re-trains automatically when the data changes,
 which is useful for dynamic datasets that require continuous updates.
 
+`Kmeans.from_matrix(samples, k)` builds a model from raw rows, and
+`fit(KmeansFitConfig{seed, epochs, tol_norm_change})` runs seeded K-means++
+initialization followed by Lloyd iterations; the seed makes repeated fits
+identical. `fit_predict` returns the assignment, `predict` and `predict_many`
+map new rows to their nearest centroid, and `inertia` reports the within-cluster
+sum of squares. Fitting rejects empty data, a class count outside the sample
+count, non-finite samples, non-positive epochs, and an invalid tolerance.
+`predict` requires initialized centroids (from `fit`, `train`, or
+`set_centroids`) and validates the feature count and finite values.
+
 ### K-Nearest Neighbors (KNN)
 
 K-Nearest Neighbors (KNN) is used for classification tasks where the target
@@ -261,6 +271,38 @@ rather than NaN. `transform` and `inverse_transform` validate shapes against
 the fitted model; retaining all components reconstructs the training data to
 round-off. See the [PCA example](../examples/ml_pca/README.md).
 
+## Truncated SVD
+
+`vsl.ml.TruncatedSVD` projects samples onto the top right singular vectors of
+the data matrix without centering, which suits non-negative features and
+sparse-style inputs. It uses the same symmetric Jacobi eigensolver as `PCA`, so
+it does not depend on a LAPACK backend.
+
+```v
+import vsl.ml
+
+mut model := ml.TruncatedSVD.new(1)!
+scores := model.fit_transform([
+	[1.0, 0.0],
+	[2.0, 0.0],
+	[0.0, 1.0],
+])!
+reconstructed := model.inverse_transform(scores)!
+println('components: ${model.components}')
+println('singular values: ${model.singular_values}')
+println('explained variance ratio: ${model.explained_variance_ratio}')
+```
+
+`fit` requires at least two finite, equal-width samples and
+`1 <= n_components <= n_features`. Components are ordered by descending
+singular value and their signs are fixed so the largest-magnitude coefficient
+is positive. Zero and constant data produce zero singular values rather than
+NaN, and structurally zero components of rank-deficient data are reported as
+zero. The explained-variance ratios sum to one whenever the total variance is
+positive. `transform` and `inverse_transform` validate shapes and finite values
+against the fitted model; retaining all components reconstructs the training
+data.
+
 ## Density-based clustering
 
 `vsl.ml.Dbscan` clusters samples that are densely connected within `eps` and
@@ -286,6 +328,37 @@ println('clusters: ${model.n_clusters()}')
 `labels` and `core_sample_indices` hold the fitted assignment and the indices
 of core samples. Invalid options, ragged rows, and non-finite values are
 rejected.
+
+## Agglomerative clustering
+
+`vsl.ml.AgglomerativeClustering` performs bottom-up hierarchical clustering:
+every sample starts in its own cluster and the closest pair is merged until
+`n_clusters` remain. Single, complete, average, and Ward linkage are available.
+Ties are resolved by the lowest pair of cluster indices, so equal inputs always
+produce equal results.
+
+```v
+import vsl.ml
+
+mut model := ml.AgglomerativeClustering.new(n_clusters: 2, linkage: .ward)!
+model.fit([
+	[0.0, 0.0],
+	[0.0, 1.0],
+	[5.0, 5.0],
+	[5.0, 6.0],
+])!
+println('labels: ${model.labels}')
+println('merge distances: ${model.merge_distances}')
+```
+
+`labels` are canonical: the cluster containing the lowest sample index is `0`,
+the next is `1`, and so on. `children` records the merge tree and
+`merge_distances` the linkage cost of each merge (Euclidean distance for
+single, complete, and average linkage; the increase in within-cluster sum of
+squared errors for Ward). Empty data, ragged rows, non-finite values, a
+non-positive `n_clusters`, and more clusters than samples are rejected.
+Duplicate points and constant columns are valid and merge at zero distance.
+The naive pair scan makes fitting `O(n^3)`.
 
 ## Gaussian mixtures
 

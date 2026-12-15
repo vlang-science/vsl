@@ -58,6 +58,12 @@ v run ./vsl/examples/migration_sklearn/main.v
 | `LinearRegression` | `ml.LinReg` | `Data.from_raw_xy_sep` holds features and target |
 | `Ridge`, `Lasso`, `ElasticNet` | `ml.Ridge`, `ml.Lasso`, `ml.ElasticNet` | Regularization parameters are explicit |
 | `KNeighborsRegressor` | `ml.KNNRegressor` | Fixed-k only; radius queries are separate |
+| `KMeans` | `ml.Kmeans` | Observer model; `from_matrix`, seeded `fit`, `predict`, `inertia` |
+| `DBSCAN` | `ml.Dbscan` | Noise points are labeled `-1` |
+| `AgglomerativeClustering` | `ml.AgglomerativeClustering` | Single, complete, average, and Ward linkage |
+| `GaussianMixture` | `ml.GaussianMixture` | Seeded full-covariance EM |
+| `PCA` | `ml.PCA` | `fit` / `transform` / `inverse_transform` |
+| `TruncatedSVD` | `ml.TruncatedSVD` | Uncentered projection; `fit` / `transform` / `inverse_transform` |
 | `DecisionTreeClassifier` | `ml.DecisionTree` | Classification tree |
 | `RandomForestClassifier` | `ml.RandomForest` | Deterministic with a seed |
 | `GaussianNB`, `MultinomialNB` | `ml.GaussianNB`, `ml.MultinomialNB` | Smoothed probabilities |
@@ -73,8 +79,10 @@ issues rather than assuming a drop-in replacement:
   [#516](https://github.com/vlang-science/vsl/issues/516).
 - SVR, gradient boosting, ExtraTrees, voting, and stacking —
   [#517](https://github.com/vlang-science/vsl/issues/517).
-- DBSCAN, agglomerative clustering, Gaussian mixtures, and PCA beyond the
-  available estimator — [#518](https://github.com/vlang-science/vsl/issues/518).
+- Further clustering and decomposition variants beyond the available
+  K-means, DBSCAN, agglomerative clustering, Gaussian mixtures, PCA, and
+  TruncatedSVD estimators track
+  [#518](https://github.com/vlang-science/vsl/issues/518).
 - Artifact persistence for `LinReg` and other estimators —
   [#580](https://github.com/vlang-science/vsl/issues/580).
 - Artifact persistence for transformers (`StandardScaler.save_json` /

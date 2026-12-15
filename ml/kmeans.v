@@ -11,10 +11,11 @@ import vsl.plot
 @[heap]
 pub struct Kmeans {
 mut:
-	name       string // name of this "observer"
-	data       &Data[f64] = unsafe { nil } // x data
-	nb_classes int // expected number of classes
-	nb_iter    int // number of iterations
+	name        string // name of this "observer"
+	data        &Data[f64] = unsafe { nil } // x data
+	nb_classes  int  // expected number of classes
+	nb_iter     int  // number of iterations
+	initialized bool // centroids were set explicitly or by K-means++
 pub mut:
 	classes    []int   // [nb_samples] indices of classes of each sample
 	centroids  [][]f64 // [nb_classes][nb_features] coordinates of centroids
@@ -55,6 +56,13 @@ pub fn Kmeans.new_checked(mut data Data[f64], nb_classes int, name string) !&Kme
 	return Kmeans.new(mut data, nb_classes, name)
 }
 
+// Kmeans.from_matrix builds a K-means model over raw sample rows. Use fit to
+// select seeded initial centroids and train the model.
+pub fn Kmeans.from_matrix(x [][]f64, nb_classes int) !&Kmeans {
+	mut data := Data.from_raw_x(x)!
+	return Kmeans.new_checked(mut data, nb_classes, 'kmeans')
+}
+
 // name returns the name of this Kmeans object (thus defining the Observer interface)
 pub fn (o &Kmeans) name() string {
 	return o.name
@@ -78,6 +86,7 @@ pub fn (mut o Kmeans) update() {
 		for i in 0 .. o.nb_classes {
 			o.centroids[i] = []f64{len: o.data.nb_features}
 		}
+		o.initialized = false
 	}
 }
 
@@ -92,6 +101,7 @@ pub fn (mut o Kmeans) set_centroids(xc [][]f64) {
 	for i := 0; i < o.nb_classes; i++ {
 		o.centroids[i] = xc[i].clone()
 	}
+	o.initialized = true
 }
 
 // set_centroids_checked validates centroid count and feature dimensions.
@@ -330,6 +340,58 @@ pub fn (mut o Kmeans) train(config TrainConfig) {
 	o.nb_iter = o.nb_iter + nb_iter
 }
 
+// KmeansFitConfig configures a seeded K-means fit.
+pub struct KmeansFitConfig {
+pub:
+	// seed initializes K-means++; zero selects the default seed 1.
+	seed u64 = 1
+	// epochs is the maximum number of Lloyd iterations.
+	epochs int = 100
+	// tol_norm_change stops when the centroid update norm is at most this
+	// value; zero disables the tolerance check.
+	tol_norm_change f64 = 1e-6
+}
+
+fn kmeans_check_finite_data(data &Data[f64]) ! {
+	for i in 0 .. data.nb_samples {
+		for j in 0 .. data.nb_features {
+			value := data.x.get(i, j)
+			if math.is_nan(value) || math.is_inf(value, 0) {
+				return error('ml.Kmeans: samples must contain only finite values')
+			}
+		}
+	}
+}
+
+// fit initializes the centroids with seeded K-means++ and runs Lloyd
+// iterations. The seed makes repeated fits on the same data identical. Empty
+// data, a class count outside 1..nb_samples, non-positive epochs, an invalid
+// tolerance, and non-finite samples are rejected.
+pub fn (mut o Kmeans) fit(config KmeansFitConfig) ! {
+	if o.data.nb_samples == 0 || o.data.nb_features == 0 {
+		return error('ml.Kmeans: fitting requires non-empty samples and features')
+	}
+	if o.nb_classes <= 0 || o.nb_classes > o.data.nb_samples {
+		return error('ml.Kmeans: class count must be between 1 and the sample count')
+	}
+	if config.epochs <= 0 {
+		return error('ml.Kmeans: epochs must be positive')
+	}
+	if math.is_nan(config.tol_norm_change) || math.is_inf(config.tol_norm_change, 0)
+		|| config.tol_norm_change < 0.0 {
+		return error('ml.Kmeans: tol_norm_change must be non-negative and finite')
+	}
+	kmeans_check_finite_data(o.data)!
+	o.initialize_kmeans_plus_plus(config.seed)!
+	o.train(epochs: config.epochs, tol_norm_change: config.tol_norm_change)
+}
+
+// fit_predict fits the model and returns the resulting class assignment.
+pub fn (mut o Kmeans) fit_predict(config KmeansFitConfig) ![]int {
+	o.fit(config)!
+	return o.classes.clone()
+}
+
 // inertia returns the sum of squared distances from samples to their assigned
 // centroids. Call find_closest_centroids after changing centroids or data.
 pub fn (o &Kmeans) inertia() f64 {
@@ -348,6 +410,52 @@ pub fn (o &Kmeans) inertia() f64 {
 		}
 	}
 	return total
+}
+
+// predict returns the index of the nearest centroid for one sample. Ties go to
+// the lowest centroid index, matching the assignment rule used during
+// training. The model must be initialized and the sample must have the fitted
+// feature count and finite values.
+pub fn (o &Kmeans) predict(sample []f64) !int {
+	if !o.initialized || o.nb_classes <= 0 || o.centroids.len != o.nb_classes {
+		return error('ml.Kmeans: estimator is not initialized')
+	}
+	if sample.len != o.data.nb_features {
+		return error('ml.Kmeans: sample feature count does not match the model')
+	}
+	for value in sample {
+		if math.is_nan(value) || math.is_inf(value, 0) {
+			return error('ml.Kmeans: sample must contain only finite values')
+		}
+	}
+	mut closest := 0
+	mut best := math.max_f64
+	for k, centroid in o.centroids {
+		mut distance := 0.0
+		for f, value in sample {
+			delta := value - centroid[f]
+			distance += delta * delta
+		}
+		if distance < best {
+			best = distance
+			closest = k
+		}
+	}
+	return closest
+}
+
+// predict_many returns one nearest-centroid index per row, preserving order.
+// The fitted state is validated before the batch, so even an empty batch is
+// rejected for an uninitialized model.
+pub fn (o &Kmeans) predict_many(samples [][]f64) ![]int {
+	if !o.initialized || o.nb_classes <= 0 || o.centroids.len != o.nb_classes {
+		return error('ml.Kmeans: estimator is not initialized')
+	}
+	mut predictions := []int{len: samples.len}
+	for i, sample in samples {
+		predictions[i] = o.predict(sample)!
+	}
+	return predictions
 }
 
 // str is a custom str function for observers to avoid printing data

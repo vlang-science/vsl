@@ -1,5 +1,7 @@
 module ml
 
+import math
+
 fn test_kmeans_01() {
 	// data
 	mut data := Data.from_raw_x([
@@ -111,5 +113,137 @@ fn test_kmeans_plus_plus_rejects_more_clusters_than_samples() ! {
 	mut model := Kmeans.new(mut data, 3, 'too_many')
 	if _ := model.initialize_kmeans_plus_plus(1) {
 		assert false, 'K-means++ must reject more clusters than observations'
+	}
+}
+
+fn kmeans_blob_data() [][]f64 {
+	return [[0.0, 0.0], [0.0, 1.0], [10.0, 10.0], [10.0, 11.0]]
+}
+
+fn test_kmeans_fit_is_deterministic() ! {
+	mut first := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	mut second := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	first.fit(seed: 42)!
+	second.fit(seed: 42)!
+	assert first.centroids == second.centroids
+	assert first.classes == second.classes
+	assert first.inertia() == second.inertia()
+}
+
+fn test_kmeans_fit_predict_separates_two_blobs() ! {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	labels := model.fit_predict(seed: 7)!
+	assert labels.len == 4
+	assert labels[0] == labels[1]
+	assert labels[2] == labels[3]
+	assert labels[0] != labels[2]
+	assert math.abs(model.inertia() - 1.0) < 1e-9
+}
+
+fn test_kmeans_predict_matches_training_assignments() ! {
+	values := kmeans_blob_data()
+	mut model := Kmeans.from_matrix(values, 2)!
+	model.fit(seed: 3)!
+	assert model.predict_many(values)! == model.classes
+}
+
+fn test_kmeans_fit_single_cluster_uses_mean() ! {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 1)!
+	model.fit(seed: 1)!
+	assert model.centroids == [[5.0, 5.5]]
+	assert math.abs(model.inertia() - 201.0) < 1e-9
+}
+
+fn test_kmeans_fit_duplicate_points() ! {
+	mut model := Kmeans.from_matrix([[2.0, 2.0], [2.0, 2.0], [2.0, 2.0]], 2)!
+	model.fit(seed: 5)!
+	assert model.inertia() == 0.0
+	for centroid in model.centroids {
+		for value in centroid {
+			assert !math.is_nan(value) && !math.is_inf(value, 0)
+		}
+	}
+}
+
+fn test_kmeans_fit_rejects_nan() {
+	mut model := Kmeans.from_matrix([[0.0, math.nan()], [1.0, 2.0]], 1)!
+	model.fit(seed: 1) or {
+		assert err.msg().contains('finite')
+		return
+	}
+	assert false, 'NaN samples should be rejected'
+}
+
+fn test_kmeans_fit_rejects_inf() {
+	mut model := Kmeans.from_matrix([[math.inf(1)], [1.0]], 1)!
+	model.fit(seed: 1) or {
+		assert err.msg().contains('finite')
+		return
+	}
+	assert false, 'infinite samples should be rejected'
+}
+
+fn test_kmeans_fit_rejects_zero_epochs() {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	model.fit(seed: 1, epochs: 0) or {
+		assert err.msg().contains('epochs')
+		return
+	}
+	assert false, 'zero epochs should be rejected'
+}
+
+fn test_kmeans_fit_rejects_negative_tolerance() {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	model.fit(seed: 1, tol_norm_change: -1.0) or {
+		assert err.msg().contains('tol_norm_change')
+		return
+	}
+	assert false, 'a negative tolerance should be rejected'
+}
+
+fn test_kmeans_predict_rejects_uninitialized_model() {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	if _ := model.predict([0.0, 0.0]) {
+		assert false, 'predict before initialization should be rejected'
+	}
+}
+
+fn test_kmeans_predict_after_set_centroids() ! {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	model.set_centroids_checked([[0.0, 0.5], [10.0, 10.5]])!
+	assert model.predict([0.1, 0.2])! == 0
+	assert model.predict([9.9, 10.2])! == 1
+}
+
+fn test_kmeans_predict_rejects_wrong_feature_count() ! {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	model.fit(seed: 1)!
+	model.predict([0.0]) or {
+		assert err.msg().contains('feature count')
+		return
+	}
+	assert false, 'a mismatched feature count should be rejected'
+}
+
+fn test_kmeans_predict_rejects_nan() ! {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	model.fit(seed: 1)!
+	model.predict([math.nan(), 0.0]) or {
+		assert err.msg().contains('finite')
+		return
+	}
+	assert false, 'NaN prediction features should be rejected'
+}
+
+fn test_kmeans_predict_many_empty_batch_after_fit() ! {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	model.fit(seed: 1)!
+	assert model.predict_many([][]f64{})!.len == 0
+}
+
+fn test_kmeans_predict_many_empty_batch_rejects_uninitialized_model() {
+	mut model := Kmeans.from_matrix(kmeans_blob_data(), 2)!
+	if _ := model.predict_many([][]f64{}) {
+		assert false, 'an empty batch must not bypass the uninitialized check'
 	}
 }
