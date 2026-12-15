@@ -227,6 +227,51 @@ mismatched training data, non-finite inputs, and invalid sample weights while
 preserving prior fitted state on failed refits. See the
 [weighted Ridge example](../examples/ml_weighted_ridge/README.md).
 
+### Polynomial Regression
+
+`PolynomialRegression` (`ml/polynomial_regression.v`) expands every input row
+into all monomials with total degree between 1 and `degree`, then fits the
+expanded design by least squares. The intercept is fitted separately and is
+never penalized. `PolynomialRegressionOptions.degree` must be at least one and
+`alpha` is an optional L2 penalty on the expanded coefficients: `alpha == 0.0`
+is ordinary least squares, and larger values are Ridge on the expanded matrix.
+Terms are ordered by ascending total degree and then by ascending lexicographic
+exponent vector, so `coef_` indices are stable. `fit`, `fit_with_sample_weights`,
+`predict`, `predict_many`, `score` (R²), and `transform` (the monomial expansion)
+validate their inputs; empty, ragged, non-finite, or mismatched data is
+rejected. Singular or underdetermined expansions return the minimum-norm
+solution through the SVD-based shared solver, and a constant target yields zero
+coefficients with the target as intercept.
+
+```v ignore
+mut model := ml.PolynomialRegression.new(ml.PolynomialRegressionOptions{ degree: 2 })!
+model.fit([[0.0], [1.0], [2.0]], [1.0, 4.0, 9.0])!
+println(model.predict([3.0])!)
+```
+
+### Huber Regression
+
+`HuberRegressor` (`ml/huber_regressor.v`) fits a robust linear model by
+iteratively reweighted least squares on the Huber loss. Residuals with
+`|r| <= epsilon` keep weight one and larger residuals are down-weighted by
+`epsilon / |r|`, so outliers cannot dominate the fit. `HuberRegressorOptions`
+controls `epsilon` (finite and positive), the optional L2 `alpha`,
+`max_iter`, and the convergence `tol`. Each iteration solves the weighted,
+centered least-squares system through a thin SVD, so singular, collinear, and
+underdetermined designs stay finite. `converged` reports whether the largest
+absolute parameter change fell below `tol` before `max_iter`; `n_iter_` records
+the iterations run. `fit`, `fit_with_sample_weights`, `predict`, `predict_many`,
+and `score` (R²) reject empty, ragged, non-finite, or mismatched data and
+invalid base weights, and a failed refit preserves the previous fitted state.
+With `epsilon` larger than every residual the fit reduces to ordinary least
+squares (or Ridge when `alpha > 0`).
+
+```v ignore
+mut model := ml.HuberRegressor.new(ml.HuberRegressorOptions{ epsilon: 1.35 })!
+model.fit([[0.0], [1.0], [2.0], [3.0]], [0.0, 1.0, 2.0, 20.0])!
+println(model.coef_)
+```
+
 `Kmeans`, `KNN`, `LinReg`, and `LogReg` implement `vsl.plot.Plottable` through
 their `to_plot()` methods, which return the same chart as `get_plotter()` without
 rendering it. Use `vsl.plot.render(model)` to work with any of them through one
@@ -364,7 +409,7 @@ println(model.predict([f64(3.5)])!)
 `fit` requires finite rectangular data and a matching finite target. `predict`
 and `predict_many` validate feature counts and reject non-finite inputs;
 `predict_many` also rejects an unfitted model for an empty batch.
-SVR and boosting regressors remain open in #517.
+SVR remains open in #517.
 
 ### How this relates to `DecisionTree` and `RandomForest`
 
