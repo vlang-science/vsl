@@ -253,13 +253,30 @@ follow-ups [#514](https://github.com/vlang-science/vsl/issues/514)–[#519](http
 
 ### Numerical differentiation
 
-VSL provides numerical differentiation; this status does not claim parity for
-all methods, error estimates, or edge cases. Compare SciPy [`differentiate`][scipy-differentiate]
-and GSL [`numerical differentiation`][gsl-diff]. VSL exposes adaptive first
-derivatives (`central`, `forward`, `backward`), partial derivatives, a
-univariate second derivative, multivariable gradients, Jacobian estimates and
-symmetric Hessian estimates, each multivariable entry with an error estimate;
-continued coverage, including boundary-aware methods, is tracked in
+VSL provides numerical differentiation in [`deriv`][vsl-deriv]; this status
+does not claim parity for all methods, error estimates, or edge cases. Compare
+SciPy [`differentiate`][scipy-differentiate] and GSL
+[`numerical differentiation`][gsl-diff]. The table lists the public surface,
+its output shape, the error estimate, and the main known difference from the
+references.
+
+| VSL API | Output | Error estimate | Known difference from SciPy/GSL |
+| --- | --- | --- | --- |
+| `central`, `forward`, `backward` | `(f64, f64)` | adaptive truncation + round-off | GSL-style adaptive rules; SciPy picks order and tolerance automatically |
+| `partial` | `(f64, f64)` | adaptive | single-coordinate partial derivative only |
+| `second_derivative` | `(f64, f64)` | Richardson | no `vectorized` or `preserve_shape` option |
+| `gradient` | `GradientResult` | per coordinate | separate scalar API instead of a one-row Jacobian |
+| `jacobian` | `JacobianResult` | per entry | no `args`, `step_direction`, or callback options |
+| `hessian` | `HessianResult` | per entry | symmetric matrix; only the upper triangle is evaluated |
+| `finite_difference` | `FiniteDifferenceResult` | Richardson | fixed step and explicit order; no adaptive tolerance loop |
+| `complex_step` | `(f64, f64)` | Richardson | complex-valued callback; no direct SciPy/GSL equivalent |
+
+GSL exposes `gsl_deriv_central`, `gsl_deriv_forward`, and `gsl_deriv_backward`,
+which match the adaptive idea of `central`, `forward`, and `backward`. SciPy
+`differentiate` provides `derivative`, `jacobian`, and `hessian` with
+configurable order and tolerances; VSL uses caller-provided steps or step
+scaling plus Richardson extrapolation and returns absolute error estimates.
+Boundary-aware methods and further coverage are tracked in
 [#564](https://github.com/vlang-science/vsl/issues/564).
 
 [scipy-linalg]: https://docs.scipy.org/doc/scipy-1.18.0/reference/linalg.html

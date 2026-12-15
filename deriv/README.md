@@ -184,6 +184,87 @@ println('Error estimates: ${result.error_estimate}')
 
 See the [second-order derivatives example](../examples/deriv_second_order/README.md).
 
+### `finite_difference`
+
+```v ignore
+pub fn finite_difference(f func.Fn, x f64, h f64, options FiniteDifferenceOptions) !FiniteDifferenceResult
+```
+
+This function estimates the first derivative of `f` at `x` with a fixed step
+`h` and a configurable stencil. `FiniteDifferenceOptions.order` selects the
+truncation order (2, 4, 6, or 8 for central stencils; 1 to 4 for forward and
+backward stencils), and `FiniteDifferenceOptions.direction` selects the
+orientation. `FiniteDifferenceResult` carries the value, an absolute error
+estimate, and the number of function evaluations.
+
+The stencil is evaluated at `h` and `h/2`; Richardson extrapolation removes the
+leading truncation term and the difference between the two estimates supplies
+the error estimate. Central stencils do not evaluate `f(x)` itself. One-sided
+stencils difference every value against `f(x)`, so a large finite offset does
+not overflow the weighted sum.
+
+```v
+import math
+import vsl.deriv
+import vsl.func
+
+fn quartic(x f64, _ []f64) f64 {
+	return x * x * x * x - 3.0 * x
+}
+
+f := func.Fn.new(f: quartic)
+result := deriv.finite_difference(f, 1.5, 1e-2, deriv.FiniteDifferenceOptions{
+	order:     6
+	direction: .central
+})!
+println('f(1.5): ${result.value} +/- ${result.error}')
+println('exact:  ${4.0 * 1.5 * 1.5 * 1.5 - 3.0}')
+```
+
+### `complex_step`
+
+```v ignore
+pub fn complex_step(f ComplexFn, x f64, h f64) !(f64, f64)
+```
+
+This function estimates the first derivative of an analytic complex function
+at the real point `x` with the complex-step method: `Im(f(x + i h)) / h`,
+evaluated at `h` and `h/2` and refined with Richardson extrapolation. It returns
+the value and an absolute error estimate.
+
+Because the imaginary part carries the derivative without subtracting nearly
+equal values, `h` may be far smaller than for real finite differences; the
+round-off error scales with the derivative instead of `1/h`, while the
+truncation error remains `O(h^2)`. The function must be written with complex
+arithmetic and be analytic at `x`: `abs`, conjugation, `max`/`min`, and branches
+on the real part are not suitable.
+
+```v
+import math
+import math.complex as cmplx
+import vsl.deriv
+
+fn exponential(z cmplx.Complex) cmplx.Complex {
+	return z.exp()
+}
+
+value, error_estimate := deriv.complex_step(exponential, 1.0, 1e-15)!
+println('d/dx exp(1): ${value} +/- ${error_estimate}')
+println('exact:       ${math.exp(1.0)}')
+```
+
+## Accuracy and round-off
+
+For real finite differences the total error is the sum of truncation error
+`O(h^p)` and round-off error `O(eps/h)`: shrinking `h` reduces truncation but
+amplifies cancellation, so the returned error estimate eventually grows again.
+`finite_difference` exposes the truncation order `p` directly, while `central`,
+`forward`, and `backward` adaptively choose `h` from the two error terms.
+`complex_step` avoids the cancellation entirely and therefore tolerates much
+smaller steps. The multivariable routines (`gradient`, `hessian`, `jacobian`)
+scale each coordinate's step by `max(1, abs(x[i]))` and report a per-entry
+error estimate so the same trade-off is visible per coordinate.
+
 ## References and Further Reading
 
 This work is a spiritual descendent of the Differentiation module in [GSL](https://github.com/ampl/gsl). 📖
