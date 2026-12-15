@@ -34,4 +34,24 @@ fn main() {
 		}
 		println('order=${order:.1f}: Y=${y:.10f}, K=${k:.10f}')
 	}
+	for order in [f64(0.3), 1.5, 2.25] {
+		x := 2.5
+		j := fun.spherical_bessel_jv(order, x) or {
+			eprintln('spherical_bessel_jv failed: ${err}')
+			return
+		}
+		y := fun.spherical_bessel_yv(order, x) or {
+			eprintln('spherical_bessel_yv failed: ${err}')
+			return
+		}
+		i := fun.spherical_bessel_iv(order, x) or {
+			eprintln('spherical_bessel_iv failed: ${err}')
+			return
+		}
+		k := fun.spherical_bessel_kv(order, x) or {
+			eprintln('spherical_bessel_kv failed: ${err}')
+			return
+		}
+		println('spherical order=${order:.2f}: j=${j:.10f}, y=${y:.10f}, i=${i:.10f}, k=${k:.10f}')
+	}
 }

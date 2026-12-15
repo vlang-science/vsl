@@ -25,6 +25,16 @@ analysis.
   orders. `i_n` uses a series for small arguments and a normalized downward
   recurrence otherwise; `k_n` uses the stable upward recurrence with the
   exponential factor kept separate.
+- `spherical_bessel_jv`, `spherical_bessel_yv`, `spherical_bessel_iv` and
+  `spherical_bessel_kv` extend the spherical family to real non-negative orders
+  through `j_v(x) = sqrt(pi/(2x)) J_{v+1/2}(x)` and the analogous Y, I and K
+  relations. Integer orders delegate to the stable integer spherical functions
+  and half-integer orders to the integer cylindrical ones; all other orders call
+  the real-order cylindrical functions. Y and K reject orders within 1e-4 of a
+  half-integer because their reflection formulas cancel there (use `bessel_yn`
+  or `bessel_kn` at the half-integer limit). All four reject negative orders,
+  negative arguments and non-finite inputs; `y_v(0) = -inf`, `k_v(0) = +inf`,
+  and `i_v` reports an overflow error for large arguments.
 - `bessel_i0e`, `bessel_i1e`, `bessel_k0e` and `bessel_k1e` return exponentially
   scaled I/K forms for orders zero and one. I variants accept finite `x` (NaN
   and infinity yield NaN); K variants require `x > 0`. Large arguments reuse the
@@ -145,6 +155,12 @@ println('I_1(2.5) = ${result_i}')
 spherical_j := fun.spherical_bessel_jn(2, x)
 spherical_y := fun.spherical_bessel_yn(2, x)
 println('j_2(2.5) = ${spherical_j}; y_2(2.5) = ${spherical_y}')
+
+// Real-order spherical variants follow the same domain (non-negative
+// orders and arguments) and report invalid input as errors.
+spherical_jv := fun.spherical_bessel_jv(0.5, x) or { panic(err) }
+spherical_kv := fun.spherical_bessel_kv(0.3, x) or { panic(err) }
+println('j_0.5(2.5) = ${spherical_jv}; k_0.3(2.5) = ${spherical_kv}')
 ```
 
 ### Gamma Function Example
@@ -241,11 +257,13 @@ See these examples for practical applications:
 
 ## 🐛 Current Limitations
 
-- Cylindrical J, Y, I, and K support integer orders; J and I additionally
-  support real non-negative orders through `bessel_jv` / `bessel_iv`. Spherical
-  `j_n` and `y_n` are available for non-negative integer orders. Fractional
-  Y and K orders remain tracked in
-  [issue #541](https://github.com/vlang-science/vsl/issues/541).
+- Cylindrical J, Y, I, and K support integer orders and real non-negative
+  orders through `bessel_jv` / `bessel_yv` / `bessel_iv` / `bessel_kv`; Y and K
+  reject orders within 1e-4 of an integer. Spherical `j`, `y`, `i` and `k`
+  support non-negative integer orders and real non-negative orders through
+  `spherical_bessel_jv` / `spherical_bessel_yv` / `spherical_bessel_iv` /
+  `spherical_bessel_kv`; Y and K reject orders within 1e-4 of a half-integer.
+  Negative orders are not supported.
 - Bessel functions do not expose error estimates; see
   [issue #543](https://github.com/vlang-science/vsl/issues/543).
 - Extended-precision variants are not available.
