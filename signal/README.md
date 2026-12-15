@@ -43,6 +43,14 @@ count. `filtfilt(b, a, x)` runs a filter forward and backward over odd-reflected
 padding for (approximately) zero-phase output with squared magnitude response;
 the input must be longer than three times the filter order.
 
+`butterworth_lowpass(order, cutoff)` and `butterworth_highpass(order, cutoff)`
+design Butterworth IIR filters through the bilinear transform, returning
+`(b, a)` with `a[0] = 1`, unit DC (low-pass) or Nyquist (high-pass) gain, and an
+exact -3 dB corner at `cutoff` cycles per sample. The coefficients feed
+`lfilter`, `filtfilt`, and `FilterState`. Direct-form application is numerically
+sensitive at high orders, so prefer moderate orders or streaming through
+`FilterState` when precision matters.
+
 ```v
 import vsl.signal
 
@@ -52,7 +60,7 @@ filtered := signal.lfilter(b, a, [f64(1.0), 1.0, 1.0])!
 println(filtered)
 ```
 
-## Haar wavelets
+## Haar and Daubechies wavelets
 
 `haar_forward(values)` returns `(approximation, detail)` from one orthonormal
 level. `haar_inverse(approximation, detail)` reconstructs `2 * len(approximation)`
@@ -61,5 +69,11 @@ documented because the inverse cannot recover the original parity. Both
 entrypoints reject non-finite inputs. Parseval's identity holds across the
 transform; for odd-length inputs it applies to the extended input described
 above, not to the original input.
+
+`daubechies2_forward(values)` and `daubechies2_inverse(approximation, detail)`
+implement one level of the four-tap orthonormal Daubechies-2 transform (SciPy
+name `db2`). Unlike Haar, the input length must be even; boundaries wrap
+periodically, so the round trip is exact up to rounding for every even length.
+Both entrypoints reject non-finite inputs and preserve energy (Parseval).
 
 See the [spectral analysis and filtering example](../examples/signal_filtering/README.md).

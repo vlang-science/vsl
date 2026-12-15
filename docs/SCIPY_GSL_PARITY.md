@@ -222,10 +222,12 @@ VSL wraps PocketFFT for common real and complex f32/f64 transforms. The
 `vsl.signal` module adds symmetric/periodic windows (Hann, Hamming, Blackman,
 Bartlett, boxcar, Kaiser), direct convolution and correlation with
 `full`/`same`/`valid` output conventions, transposed direct-form-II FIR/IIR
-filtering with reusable streaming state, and one-level orthonormal Haar
-forward/inverse transforms. FIR/IIR design routines, resampling, filter-design
-fixtures beyond hand-checked coefficients, and wavelet families other than
-Haar are intentionally omitted; see [#560](https://github.com/vlang-science/vsl/issues/560).
+filtering with reusable streaming state, Hamming-windowed FIR low/high-pass
+design with zero-phase `filtfilt`, bilinear-transform Butterworth IIR design,
+short-time Fourier analysis/synthesis, and one-level orthonormal Haar and
+Daubechies-2 forward/inverse transforms. Resampling, multi-level wavelet
+decompositions, and filter families beyond Butterworth are intentionally
+omitted; see [#560](https://github.com/vlang-science/vsl/issues/560).
 See SciPy [`fft`][scipy-fft] and [`signal`][scipy-signal], and GSL [`FFT`][gsl-fft]
 and [`wavelets`][gsl-wavelet]. Follow-ups: [#527](https://github.com/vlang-science/vsl/issues/527)
 and [#528](https://github.com/vlang-science/vsl/issues/528).
