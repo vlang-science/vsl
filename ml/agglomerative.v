@@ -168,7 +168,10 @@ pub fn (mut model AgglomerativeClustering) fit(data [][]f64) ! {
 					// n_i * n_j / (n_i + n_j) * ||mean_i - mean_j||^2.
 					cost = f64(sizes[i] * sizes[j]) / f64(sizes[i] + sizes[j]) * distances[i][j]
 				}
-				if cost < best_cost {
+				// The first active pair must become the candidate even when its
+				// cost overflowed to +inf (extreme magnitudes), so best_i is
+				// never left unset.
+				if best_i < 0 || cost < best_cost {
 					best_cost = cost
 					best_i = i
 					best_j = j

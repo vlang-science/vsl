@@ -160,3 +160,15 @@ fn test_agglomerative_rejects_inf() {
 	}
 	assert false, 'infinite values should be rejected'
 }
+
+fn test_agglomerative_extreme_magnitudes_do_not_panic() {
+	// Finite inputs whose squared distances overflow to +inf must still merge
+	// deterministically instead of indexing an unset best pair.
+	for linkage in [Linkage.single, Linkage.ward] {
+		mut model := AgglomerativeClustering.new(n_clusters: 2, linkage: linkage)!
+		model.fit([[1e300, 0.0], [0.0, 1e300], [-1e300, 0.0]])!
+		// Every pair overflows to +inf, so the deterministic tie-break merges
+		// the first pair and leaves the third sample alone.
+		assert model.labels == [0, 0, 1]
+	}
+}
