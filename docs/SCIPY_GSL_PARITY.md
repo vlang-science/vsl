@@ -189,7 +189,8 @@ and [#572](https://github.com/vlang-science/vsl/issues/572).
 
 VSL has selected interpolation helpers and B-spline curves in `vsl.poly`,
 together with linear, natural/clamped/periodic cubic-spline,
-shape-preserving PCHIP, and barycentric Lagrange polynomial interpolators
+shape-preserving PCHIP, barycentric Lagrange polynomial, and local
+moving-window polynomial interpolators
 (each with value, derivative, and exact integral APIs) plus
 `RegularGridInterpolator2D` for 2D bilinear and bicubic regular-grid
 interpolation (`eval`, `eval_many`, `gradient`, explicit out-of-bounds vs clamp

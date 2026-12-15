@@ -51,8 +51,9 @@ error. See [`bspline_test.v`](./bspline_test.v) for reference values.
 ## Interpolation of tabulated data
 
 `vsl.poly` also provides `LinearInterpolator`, `CubicSpline`,
-`PchipInterpolator`, and `PolynomialInterpolator` for tabulated data. All four
-share the `Interpolator` interface:
+`PchipInterpolator`, `PolynomialInterpolator`, and
+`LocalPolynomialInterpolator` for tabulated data. All five share the
+`Interpolator` interface:
 
 ```v ignore
 pub interface Interpolator {
@@ -66,7 +67,9 @@ Every implementation requires finite, strictly increasing `x` values and a
 matching `y` slice of length at least two. Evaluation and integration outside
 `[x[0], x[last]]` return an error; extrapolation is intentionally not
 supported, including NaN queries. Integrals are analytic, not numerical
-quadrature.
+quadrature. At a knot, `derivative` uses the interval to the right for the
+methods whose derivative jumps there (`LinearInterpolator` and
+`LocalPolynomialInterpolator`).
 
 `LinearInterpolator` uses straight segments, with `derivative` returning the
 slope of the segment containing the query point. `CubicSpline` supports
@@ -80,6 +83,11 @@ Lagrange polynomial through every knot and evaluates it in barycentric form
 (weights are computed in log space), with the exact derivative and integral of
 that polynomial; high knot counts or wide ranges can make the expanded
 monomial integral ill-conditioned even though evaluation stays stable.
+`LocalPolynomialInterpolator.new(x, y, degree)` fits one polynomial of the
+given degree per knot interval through a moving window of nearby knots, so it
+stays local and continuous at the knots (but not C1 between them). Degree 1
+matches `LinearInterpolator` and degree `x.len - 1` matches
+`PolynomialInterpolator`.
 
 ```v
 import vsl.poly

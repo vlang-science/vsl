@@ -116,14 +116,15 @@ pub fn (model &PolynomialInterpolator) derivative(x f64) !f64 {
 	return (numerator_derivative - value * denominator_derivative) / denominator
 }
 
-fn (model &PolynomialInterpolator) monomial_coefficients() ![]f64 {
-	n := model.x.len
-	mut divided := model.y.clone()
-	mut newton := []f64{len: n}
+// interpolating_polynomial_coefficients returns the monomial coefficients of
+// the polynomial through x[start .. start + count] and the matching y values.
+fn interpolating_polynomial_coefficients(x []f64, y []f64, start int, count int) ![]f64 {
+	mut divided := y[start..start + count].clone()
+	mut newton := []f64{len: count}
 	newton[0] = divided[0]
-	for order in 1 .. n {
-		for i in 0 .. n - order {
-			denominator := model.x[i + order] - model.x[i]
+	for order in 1 .. count {
+		for i in 0 .. count - order {
+			denominator := x[start + i + order] - x[start + i]
 			if denominator == 0.0 {
 				return error('poly interpolation: repeated knots')
 			}
@@ -131,9 +132,9 @@ fn (model &PolynomialInterpolator) monomial_coefficients() ![]f64 {
 		}
 		newton[order] = divided[0]
 	}
-	mut polynomial := [newton[n - 1]]
-	for index := n - 2; index >= 0; index-- {
-		polynomial = add(multiply(polynomial, [-model.x[index], 1.0]), [newton[index]])
+	mut polynomial := [newton[count - 1]]
+	for index := count - 2; index >= 0; index-- {
+		polynomial = add(multiply(polynomial, [-x[start + index], 1.0]), [newton[index]])
 	}
 	for coefficient in polynomial {
 		if math.is_nan(coefficient) || math.is_inf(coefficient, 0) {
@@ -141,6 +142,10 @@ fn (model &PolynomialInterpolator) monomial_coefficients() ![]f64 {
 		}
 	}
 	return polynomial
+}
+
+fn (model &PolynomialInterpolator) monomial_coefficients() ![]f64 {
+	return interpolating_polynomial_coefficients(model.x, model.y, 0, model.x.len)
 }
 
 // integral returns the exact definite integral of the interpolating polynomial
