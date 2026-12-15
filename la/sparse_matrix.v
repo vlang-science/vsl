@@ -462,6 +462,85 @@ pub fn (a &CSRMatrix[T]) * (b &CSRMatrix[T]) &CSRMatrix[T] {
 	return csr_from_rows[T](a.m, b.n, by_row)
 }
 
+// to_triplet exports the stored entries of this CSR matrix to coordinate form.
+// Entries are emitted row by row in ascending column order. Every stored entry
+// is exported unchanged, including explicit zeros or repeated coordinates that
+// a manually assembled CSR matrix may contain.
+pub fn (a &CSRMatrix[T]) to_triplet() &Triplet[T] {
+	mut triplet := &Triplet[T]{
+		m:   a.m
+		n:   a.n
+		pos: a.nnz
+		max: a.nnz
+		i:   []int{len: a.nnz}
+		j:   a.j.clone()
+		x:   a.x.clone()
+	}
+	mut index := 0
+	for row in 0 .. a.m {
+		for _ in a.p[row] .. a.p[row + 1] {
+			triplet.i[index] = row
+			index++
+		}
+	}
+	return triplet
+}
+
+// to_triplet exports the stored entries of this column-compressed matrix to
+// coordinate form. Entries are emitted column by column in ascending row order.
+// Every stored entry is exported unchanged, including explicit zeros or
+// repeated coordinates.
+pub fn (a &CCMatrix[T]) to_triplet() &Triplet[T] {
+	mut triplet := &Triplet[T]{
+		m:   a.m
+		n:   a.n
+		pos: a.nnz
+		max: a.nnz
+		i:   a.i.clone()
+		j:   []int{len: a.nnz}
+		x:   a.x.clone()
+	}
+	mut index := 0
+	for column in 0 .. a.n {
+		for _ in a.p[column] .. a.p[column + 1] {
+			triplet.j[index] = column
+			index++
+		}
+	}
+	return triplet
+}
+
+// transpose returns the transpose of this CSR matrix in column-compressed
+// storage. Rows become columns, so the column pointers of the result are the
+// row pointers of the input and stored column indices become row indices.
+// Stored entries are copied unchanged; no arithmetic is performed.
+pub fn (a &CSRMatrix[T]) transpose() &CCMatrix[T] {
+	return &CCMatrix[T]{
+		m:   a.n
+		n:   a.m
+		nnz: a.nnz
+		p:   a.p.clone()
+		i:   a.j.clone()
+		x:   a.x.clone()
+	}
+}
+
+// transpose returns the transpose of this column-compressed matrix in
+// row-compressed storage. Columns become rows, so the row pointers of the
+// result are the column pointers of the input and stored row indices become
+// column indices. Stored entries are copied unchanged; no arithmetic is
+// performed.
+pub fn (a &CCMatrix[T]) transpose() &CSRMatrix[T] {
+	return &CSRMatrix[T]{
+		m:   a.n
+		n:   a.m
+		nnz: a.nnz
+		p:   a.p.clone()
+		j:   a.i.clone()
+		x:   a.x.clone()
+	}
+}
+
 // scale multiplies every stored value by factor and drops resulting zeros.
 pub fn (a &CSRMatrix[T]) scale(factor T) &CSRMatrix[T] {
 	mut row_ptrs := []int{len: a.m + 1}

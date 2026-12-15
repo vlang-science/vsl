@@ -43,10 +43,18 @@ per row and returning one value per column.
 same duplicate-summing and zero-dropping behavior. `CCMatrix.to_csr()` converts
 to CSR. Both compressed formats can be converted to dense matrices.
 
+`CSRMatrix.to_triplet()` and `CCMatrix.to_triplet()` export stored entries back
+to COO. Directly assembled compressed matrices may hold repeated coordinates or
+explicit zeros; export preserves every stored entry unchanged, while
+`Triplet.to_csr()`/`to_cc()` canonicalize again by summing duplicates and
+dropping zeros. `CSRMatrix.transpose()` returns the transpose as CSC and
+`CCMatrix.transpose()` returns it as CSR, swapping dimensions and
+reinterpreting the stored arrays without arithmetic.
+
 The current sparse API is intentionally focused: CSR matrix-vector
-multiplication, triangular and iterative solving, and format conversion are
-available; broader sparse arithmetic and preconditioners beyond Jacobi are not
-implied by these storage types.
+multiplication, triangular and iterative solving, format conversion, and
+stationary iterations are available; broader sparse arithmetic and
+preconditioners beyond Jacobi are not implied by these storage types.
 
 ### Reusable sparse LU for f64 CSR
 
@@ -114,6 +122,22 @@ nonzero diagonal of the matrix. Both methods report the recomputed true
 residual and whether the iteration encountered a breakdown; either method may
 fail to converge for some matrices even when GMRES succeeds. The sparse solver
 example demonstrates both BiCGSTAB variants.
+
+### Stationary iterations
+
+`CSRMatrix[f64].jacobi_solve(b, tolerance, max_iterations)`,
+`gauss_seidel_solve(...)`, and
+`successive_over_relaxation(b, omega, tolerance, max_iterations)` run classical
+stationary sweeps from a zero initial guess. They stop when
+`||b - A*x|| <= tolerance * ||b||` and return a `StationaryResult` with the
+solution, completed sweeps, true residual norm, and `converged`. Reaching
+`max_iterations` yields a non-converged result carrying the last true residual;
+a finite diverging residual is reported the same way. The methods return an
+error for non-square matrices, a mismatched or non-finite right-hand side,
+non-finite matrix values, invalid tolerance or iteration limits, a missing or
+zero diagonal entry (breakdown), and non-finite iterates. In SOR, `omega == 1`
+is exactly Gauss-Seidel, and `0 < omega < 2` is the convergence range for
+symmetric positive-definite systems.
 
 ## When to Use Sparse
 

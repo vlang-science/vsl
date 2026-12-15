@@ -206,3 +206,93 @@ fn test_csr_matvec_into_overwrites_output_and_validates_lengths() {
 		assert false
 	}
 }
+
+fn test_csr_and_cc_to_triplet_round_trip() {
+	mut entries := Triplet.new[f64](3, 4, 5)
+	entries.put(0, 2, 2.0)!
+	entries.put(2, 0, -1.0)!
+	entries.put(2, 3, 5.0)!
+	entries.put(1, 1, 4.0)!
+
+	csr := entries.to_csr()!
+	mut csr_triplet := csr.to_triplet()
+	csr_rows, csr_columns := csr_triplet.size()
+	assert csr_rows == 3
+	assert csr_columns == 4
+	assert csr_triplet.len() == csr.nnz()
+	assert csr_triplet.to_dense().equals(csr.to_dense())
+	assert csr_triplet.to_csr()!.to_dense().equals(csr.to_dense())
+
+	cc := entries.to_cc()
+	mut cc_triplet := cc.to_triplet()
+	cc_rows, cc_columns := cc_triplet.size()
+	assert cc_rows == 3
+	assert cc_columns == 4
+	assert cc_triplet.len() == cc.nnz()
+	assert cc_triplet.to_dense().equals(cc.to_dense())
+	assert cc_triplet.to_cc().to_dense().equals(cc.to_dense())
+}
+
+fn test_csr_to_triplet_preserves_explicit_entries() {
+	// Compressed storage is canonical when produced by the conversions, but a
+	// directly assembled matrix may hold repeated coordinates and explicit
+	// zeros. Export must not sum or drop them.
+	explicit := &CSRMatrix[f64]{
+		m:   2
+		n:   2
+		nnz: 3
+		p:   [0, 2, 3]
+		j:   [0, 0, 1]
+		x:   [1.5, -2.5, 0.0]
+	}
+
+	exported := explicit.to_triplet()
+	assert exported.i == [0, 0, 1]
+	assert exported.j == [0, 0, 1]
+	assert exported.x == [1.5, -2.5, 0.0]
+	assert exported.to_dense().get(0, 0) == -1.0
+}
+
+fn test_csr_and_cc_transpose_match_dense_transpose() {
+	mut entries := Triplet.new[f64](3, 4, 4)
+	entries.put(0, 0, 1.0)!
+	entries.put(0, 3, 2.0)!
+	entries.put(2, 1, 3.0)!
+	entries.put(2, 3, 4.0)!
+	dense := entries.to_dense()
+
+	csr := entries.to_csr()!
+	csr_transpose := csr.transpose()
+	rows, columns := csr_transpose.size()
+	assert rows == 4
+	assert columns == 3
+	assert csr_transpose.to_dense().equals(dense.transpose())
+	assert csr.transpose().transpose().to_dense().equals(dense)
+
+	cc := entries.to_cc()
+	cc_transpose := cc.transpose()
+	cc_rows, cc_columns := cc_transpose.size()
+	assert cc_rows == 4
+	assert cc_columns == 3
+	assert cc_transpose.to_dense().equals(dense.transpose())
+	assert cc.transpose().transpose().to_dense().equals(dense)
+}
+
+fn test_empty_sparse_transpose_and_triplet_export() {
+	empty := Triplet.new[f64](0, 3, 0)
+
+	csr := empty.to_csr()!
+	transposed := csr.transpose()
+	rows, columns := transposed.size()
+	assert rows == 3
+	assert columns == 0
+	assert transposed.to_dense().equals(empty.to_dense().transpose())
+	assert csr.to_triplet().len() == 0
+
+	cc := empty.to_cc()
+	cc_transposed := cc.transpose()
+	cc_rows, cc_columns := cc_transposed.size()
+	assert cc_rows == 3
+	assert cc_columns == 0
+	assert cc_transposed.to_dense().equals(empty.to_dense().transpose())
+}

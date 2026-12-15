@@ -21,6 +21,10 @@ an MPI implementation and exposes `SparseConfig.with_comm`. Without the flag,
   scalar scaling on CSR storage
 - **CSC Operations**: Matrix-vector and transpose matvec directly on
   column-compressed f64 storage, plus `nnz()` and `size()`
+- **Sparse Formats**: COO/CSR/CSC storage with conversion in both directions and
+  transpose between CSR and CSC
+- **Stationary Iterative Solvers**: Jacobi, Gauss-Seidel and SOR for f64 CSR
+  systems with relative-residual convergence and residual reporting
 - **Sparse LU**: Reusable partial-pivoted LU factorization for f64 CSR matrices,
   with single and multiple right-hand sides
 - **Sparse Cholesky**: Reusable Cholesky factorization for symmetric
@@ -170,6 +174,32 @@ println(x)
 Non-square, malformed, non-finite, non-symmetric, and indefinite inputs return
 errors rather than a partial factor.
 
+### Stationary Iterative Solvers
+
+`jacobi_solve`, `gauss_seidel_solve`, and `successive_over_relaxation` solve
+square f64 CSR systems with a zero initial guess and the relative stopping
+target `||b - A*x|| <= tolerance * ||b||`. Each sweep recomputes the true
+residual, and `StationaryResult` reports the solution, completed sweeps, the
+residual norm, and whether the target was met. A missing or zero diagonal entry
+is a breakdown and returns an error; non-convergence and finite divergence are
+reported through `converged == false` and the final residual.
+
+```v
+import vsl.la
+
+mut entries := la.Triplet.new[f64](3, 3, 7)
+entries.put(0, 0, 4.0)!
+entries.put(0, 1, 1.0)!
+entries.put(1, 0, 1.0)!
+entries.put(1, 1, 3.0)!
+entries.put(1, 2, 1.0)!
+entries.put(2, 1, 1.0)!
+entries.put(2, 2, 2.0)!
+matrix := entries.to_csr()!
+result := matrix.gauss_seidel_solve([6.0, 10.0, 8.0], 1e-10, 100)!
+println(result.converged)
+```
+
 ### Least Squares
 
 `lstsq` returns the minimum-norm solution, squared residual sums, effective
@@ -220,6 +250,8 @@ v -cflags "-lopenblas -llapack" run your_program.v
   matrix-vector multiplication
 - `SparseLU` - reusable pure-V LU factorization produced by
   `CSRMatrix[f64].factorize_lu()`
+- `StationaryResult` - solution and convergence diagnostics from
+  `jacobi_solve`, `gauss_seidel_solve`, and `successive_over_relaxation`
 
 ### Key Functions
 
