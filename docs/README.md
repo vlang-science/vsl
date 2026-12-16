@@ -17,6 +17,7 @@ docs, benchmarks, and release status.
 | Install VSL and run the first example | [Installation and Setup](getting-started/01-installation.md) |
 | Learn the core scientific APIs | [Basic Linear Algebra](getting-started/03-basic-linear-algebra.md), [BLAS Basics](linear-algebra/01-blas-basics.md) |
 | Build ML pipelines | [Data prep](machine-learning/01-data-preparation.md), [Classification](machine-learning/04-classification.md) |
+| Migrate from scikit-learn or GSL | [sklearn migration](machine-learning/09-sklearn-migration.md), [GSL migration](scientific-computing/05-gsl-migration.md) |
 | Train tensor/autograd neural networks | [VTL](https://github.com/vlang-science/vtl) |
 | Use GPU backends | [OpenCL](advanced/02-opencl-gpu.md), [CUDA](advanced/02a-cuda-gpu.md), [Vulkan](../vulkan/README.md) |
 | Compare performance | [Overview](../benchmarks/README.md), [NumPy](../benchmarks/vs_numpy/README.md), [SciPy LAPACK](../benchmarks/vs_scipy/README.md) |
@@ -98,6 +99,7 @@ ML algorithms and data processing:
 - [Support Vector Machines](machine-learning/06-svm.md)
 - [Decision Trees](machine-learning/07-decision-trees.md)
 - [Random Forest](machine-learning/08-random-forest.md)
+- [Migrating from scikit-learn](machine-learning/09-sklearn-migration.md)
 
 ### Scientific Computing
 Numerical methods and signal processing:
@@ -107,6 +109,7 @@ Numerical methods and signal processing:
 - [Integration](scientific-computing/04-integration.md)
 - [Initial-value ODEs](scientific-computing/05-odes.md)
 - [Multivariate Minimization](scientific-computing/06-multivariate-minimization.md)
+- [Migrating from GSL](scientific-computing/05-gsl-migration.md)
 
 ### Advanced Topics
 High-performance and specialized topics:
