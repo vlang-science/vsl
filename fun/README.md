@@ -311,6 +311,16 @@ whole periods with the matching complete-integral contribution. Values near
 accurate period reduction instead of returning a silently wrong value. See the
 [pendulum example](../examples/elliptic_pendulum/README.md).
 
+**Log-domain and occupation functions** (`<= 2 ULP` target across tiny, moderate, and huge inputs):
+- Log-domain: `log1mexp`, `log1pexp`, `logsubexp`, `logmeanexp`, `log_sigmoid`, `log1m_sigmoid`.
+- Probability: `logit`, `xlogy`, `xlog1py`, `binary_cross_entropy_with_logits`, and `*_grad`.
+- Occupations: `bose_occupation`, `fermi_occupation`, plus `log_*` and `*_d1` derivatives.
+- Domains: NaN propagates; out-of-domain inputs return NaN (`log1mexp(x > 0)`, Bose `z < 0`).
+- Signed zeros match at zero (`bose_occupation(±0) = +inf`, `bose_occupation_d1(±0) = -inf`).
+- Logit BCE rejects empty/mismatched slices, non-finite values, and targets outside `[0, 1]`.
+- Batched logit BCE means stay finite even when the summed loss exceeds `f64` range.
+- `bose_occupation_d1` overflows only where the exact derivative does (`z < 7.46e-155`).
+
 ## 🔗 References
 
 - Abramowitz & Stegun: "Handbook of Mathematical Functions"
