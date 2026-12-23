@@ -22,7 +22,7 @@ introduce new top-level directories without explicit issue approval.
 - **Unified Portal & Governance (#805, #813):** Migrated public documentation and API reference to
   [`vlang-science.github.io/vsl/`](https://vlang-science.github.io/vsl/), adopted the transparent
   vector brand logo, and enabled fork-safe auto-close for newly opened unlinked PRs.
-- **Public documentation zero debt:** `python3 tools/audit_public_docs.py --summary` reports
+- **Public documentation zero debt:** `v run tools/audit_public_docs.vsh --summary` reports
   `missing_public_docs=0` and is enforced in `v-lint.yml`.
 - **BLAS:** runtime-dispatched AVX2+FMA packed 6x16 `sgemm` kernel (#628).
 - **Numerics:** adaptive implicit Euler for stiff ODEs (#695), elliptic integrals and Jacobi

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 //
 // V-owned CUDA LayerNorm forward kernels (cuDNN 9 has no cudnnLayerNormForward).
-// Regenerate the embedded PTX with `cuda/kernels/build_ptx.sh`.
+// Regenerate the embedded PTX with `cuda/kernels/build_ptx.vsh`.
 //
 // y = (x - mean) / sqrt(var + eps) * gamma + beta   (biased variance), row-major [rows, cols].
 //

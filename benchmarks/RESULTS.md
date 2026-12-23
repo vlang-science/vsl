@@ -64,10 +64,10 @@ Measured on AMD Ryzen 9 5900X, V `0.5.2` (`4a23b18ca9`), `VJOBS=1`, pure-V `-pro
 
 ## 4. Reproduce Locally
 
-See [`benchmarks/README.md`](README.md) and [`benchmarks/run_matrix.py`](run_matrix.py) for full
+See [`benchmarks/README.md`](README.md) and [`benchmarks/run_matrix.vsh`](run_matrix.vsh) for full
 methodology, CUDA pool baselines, and matched SciPy/NumPy scripts:
 
 ```sh
-python3 benchmarks/run_matrix.py --list
-python3 benchmarks/test_run_matrix.py
+v run benchmarks/run_matrix.vsh --list
+v test benchmarks/matrix
 ```

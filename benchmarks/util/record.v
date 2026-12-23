@@ -2,9 +2,10 @@ module util
 
 import math
 import os
+import time
 
 // record_prefix marks machine-readable result lines in benchmark output. The
-// aggregator benchmarks/run_matrix.py collects every line that starts with it.
+// aggregator benchmarks/run_matrix.vsh collects every line that starts with it.
 pub const record_prefix = 'VSLBENCH '
 
 // Record is one machine-readable benchmark result: string and numeric fields
@@ -180,4 +181,46 @@ pub fn peak_rss_kib() f64 {
 		}
 	}
 	return 0.0
+}
+
+// SplitMixRng is a deterministic splitmix64 PRNG stream matching the benchmark fixtures.
+pub struct SplitMixRng {
+pub mut:
+	state u64
+}
+
+// new_splitmix_rng creates a SplitMixRng initialized with seed.
+pub fn new_splitmix_rng(seed u64) SplitMixRng {
+	return SplitMixRng{
+		state: seed
+	}
+}
+
+// next_u64 advances the generator state and returns the next 64-bit unsigned integer.
+pub fn (mut g SplitMixRng) next_u64() u64 {
+	g.state += u64(0x9E3779B97F4A7C15)
+	mut z := g.state
+	z = (z ^ (z >> 30)) * u64(0xBF58476D1CE4E5B9)
+	z = (z ^ (z >> 27)) * u64(0x94D049BB133111EB)
+	return z ^ (z >> 31)
+}
+
+// uniform returns a deterministic floating-point sample in [-1.0, 1.0).
+pub fn (mut g SplitMixRng) uniform() f64 {
+	return f64(g.next_u64() >> 11) / 9007199254740992.0 * 2.0 - 1.0
+}
+
+// timed_ms runs body warmups + repetitions times and returns per-call durations in milliseconds.
+pub fn timed_ms(body fn (), repetitions int, warmups int) []f64 {
+	for _ in 0 .. warmups {
+		body()
+	}
+	mut samples := []f64{cap: repetitions}
+	for _ in 0 .. repetitions {
+		started := time.sys_mono_now()
+		body()
+		elapsed := time.sys_mono_now() - started
+		samples << f64(elapsed) / 1e6
+	}
+	return samples
 }

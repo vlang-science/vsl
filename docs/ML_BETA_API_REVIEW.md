@@ -5,13 +5,13 @@ compute foundation used by VTL during the ML beta milestone.
 
 ## Documentation Coverage
 
-The repository now includes `tools/audit_public_docs.py`, which checks that each
+The repository now includes `tools/audit_public_docs.vsh`, which checks that each
 public declaration has an immediate `//` comment on the previous line.
 
 Current targeted result:
 
 ```sh
-python3 tools/audit_public_docs.py --summary
+v run tools/audit_public_docs.vsh --summary
 # missing_public_docs=0
 ```
 

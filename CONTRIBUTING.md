@@ -94,7 +94,7 @@ branch only.
   directly above it (skipping `@[...]` attributes).
 
 ```bash
-python3 tools/audit_public_docs.py --summary
+v run tools/audit_public_docs.vsh --summary
 # Must print: missing_public_docs=0
 ```
 
@@ -172,7 +172,7 @@ systemd-run --user --scope --quiet --working-directory="$HOME/.vmodules" \
 
 # 4. Repository gates
 cd "$HOME/.vmodules/vsl"
-python3 tools/audit_public_docs.py --summary
+v run tools/audit_public_docs.vsh --summary
 ./bin/test-windows --check
 bash -n bin/test bin/test-windows
 node --test .github/danger/dangerfile.test.mjs   # only when touching Danger files

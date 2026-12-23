@@ -19,7 +19,7 @@ Closes #
 
 ## Verification Checklist
 - [ ] `v fmt -verify` passes on changed `.v` files
-- [ ] `python3 tools/audit_public_docs.py --summary` reports `missing_public_docs=0`
+- [ ] `v run tools/audit_public_docs.vsh --summary` reports `missing_public_docs=0`
 - [ ] Targeted `v test` for touched packages passes locally (no chained `or { return }` blocks in
   one `fn test_*`)
 - [ ] New test directories are registered in `bin/test-windows` (`./bin/test-windows --check`)

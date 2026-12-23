@@ -135,5 +135,5 @@ Adopt a staged combination:
   documented precision).
 - For generic refactors: identical `f64` outputs bit-for-bit on the existing
   test suites, plus before/after benchmark evidence per `AGENTS.md` Section 8.
-- `python3 tools/audit_public_docs.py --summary` must stay at
+- `v run tools/audit_public_docs.vsh --summary` must stay at
   `missing_public_docs=0`.

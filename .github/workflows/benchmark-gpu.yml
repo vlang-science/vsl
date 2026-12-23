@@ -64,7 +64,8 @@ jobs:
           QUICK: ${{ inputs.quick && '--quick' || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/bench-out"
-          "$RUNNER_TEMP/bench-venv/bin/python" benchmarks/run_matrix.py \
+          v run benchmarks/run_matrix.vsh \
+            --python "$RUNNER_TEMP/bench-venv/bin/python" \
             --suite cuda $QUICK \
             --json-out "$RUNNER_TEMP/bench-out/benchmark-matrix-cuda.json" \
             --md-out "$RUNNER_TEMP/bench-out/benchmark-matrix-cuda.md"

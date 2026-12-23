@@ -1,6 +1,6 @@
 module vulkan
 
-// Adam / elementwise SPIR-V (see shaders/*.glsl; regenerate with embed_spv.py)
+// Adam / elementwise SPIR-V (see shaders/*.glsl; regenerate with embed_spv.vsh)
 // vector_mul.spv — 1372 bytes, 343 u32 words
 pub const vector_mul_spv = [
 	u32(0x07230203),

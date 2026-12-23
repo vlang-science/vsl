@@ -61,7 +61,7 @@ jobs:
           run_lint=false
           for f in "${changed[@]}"; do
             case "$f" in
-              *.md|*.v|tools/audit_public_docs.py|.github/workflows/v-lint.yml)
+              *.md|*.v|*.vsh|tools/audit_public_docs.vsh|.github/workflows/v-lint.yml)
                 run_lint=true
                 break
                 ;;
@@ -176,9 +176,6 @@ jobs:
         with:
           persist-credentials: false
           path: vsl
-      - name: Audit public documentation
-        if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
-        run: python3 vsl/tools/audit_public_docs.py --root vsl --summary
       - name: Check test runner syntax
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         run: bash -n vsl/bin/test vsl/bin/test-windows
@@ -188,6 +185,9 @@ jobs:
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
           version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+      - name: Audit public documentation
+        if: ${{ success() && !cancelled() && steps.setup_v.outcome == 'success' }}
+        run: v run vsl/tools/audit_public_docs.vsh --root vsl --summary
       - name: Setup VSL as V module
         id: setup_vsl_as_v_module
         if: ${{ success() && !cancelled() && steps.setup_v.outcome == 'success' }}

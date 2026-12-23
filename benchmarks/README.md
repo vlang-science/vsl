@@ -21,9 +21,9 @@ verify fitted coefficients before timing. See the
 [comparison guide](vs_numpy/linear_fit.md) for methodology, local numbers, and
 explicitly skipped competitors.
 
-## Benchmark matrix (`run_matrix.py`)
+## Benchmark matrix (`run_matrix.vsh`)
 
-[`run_matrix.py`](run_matrix.py) is the single entry point that builds, runs, pairs and
+[`run_matrix.vsh`](run_matrix.vsh) is the single entry point that builds, runs, pairs and
 reports the benchmarks below. It compiles every V program with
 `-no-parallel -cc gcc -prod` **before** timing, runs the binary separately, and writes one
 JSON file (`schema_version` 3) plus a Markdown table. Performance never fails the run; only
@@ -31,10 +31,10 @@ a case whose outputs disagree beyond the benchmark's declared tolerance does (ex
 `--no-fail-on-mismatch` to override), and that case reports no ratio.
 
 ```sh
-python3 benchmarks/run_matrix.py --list
-python3 benchmarks/run_matrix.py --suite cuda --suite ml --json-out matrix.json --md-out matrix.md
-python3 benchmarks/run_matrix.py --quick           # smaller CUDA sizes
-python3 benchmarks/test_run_matrix.py              # parsing / pairing / skip tests
+v run benchmarks/run_matrix.vsh --list
+v run benchmarks/run_matrix.vsh --suite cuda --suite ml --json-out matrix.json --md-out matrix.md
+v run benchmarks/run_matrix.vsh --quick           # smaller CUDA sizes
+v test benchmarks/matrix                          # parsing / pairing / skip tests
 ```
 
 From `~/.vmodules` with a serialized V wrapper (as in the commands above), use
@@ -54,7 +54,7 @@ From `~/.vmodules` with a serialized V wrapper (as in the commands above), use
 | `ode` | `vs_gsl/ode_bench.v` | GSL (`gsl_ode_bench.c`), SciPy | #529 |
 
 Programs print machine-readable lines `VSLBENCH {json}` (helpers in
-[`util/record.v`](util/record.v) and [`bench_records.py`](bench_records.py)); the existing
+[`util/record.v`](util/record.v)); the existing
 suites keep their text output and are parsed. A missing GPU, CUDA headers, GSL, SciPy or
 scikit-learn yields an explicit `skipped` record with a reason, never a number.
 
@@ -71,7 +71,7 @@ Reference libraries are pinned in [`requirements-bench.txt`](requirements-bench.
 `environment` records OS, CPU, V version and flags, C compiler, pinned thread count, GPU
 (name, driver, memory, nvcc), GSL version and the NumPy/SciPy/scikit-learn versions seen by the
 baselines. Each `benchmarks[]` entry has `benchmark`, `unit`, `baseline` and `results[]`, the same
-shape as the VTL matrix (`vtl/benchmarks/vs_numpy/check_matmul_perf.py`). A result carries
+shape as the VTL matrix (`vtl/benchmarks/vs_numpy/check_matmul_perf.vsh`). A result carries
 `case`, `shape`, `dtype`, `device`, `backend`, `status` (`pass`, `fail`, `skipped`),
 `skip_reason`, `correctness_status`, `max_abs_error`, `<impl>_median_ms`, `<impl>_mean_ms`,
 `<ref>_median_ms` and `<ref>_over_<impl>` (VTL spells these `vtl_mean_ms` and `numpy_over_vtl`),
@@ -106,7 +106,7 @@ helpers added for this: `CudaDevice.runtime_info`, `cuda.StreamTimer` and
 
 ### scikit-learn, GSL and SciPy comparisons (#529)
 
-Fixtures come from one splitmix64 stream (`Rng` in the V programs and `bench_records.Rng`) with
+Fixtures come from one splitmix64 stream (`Rng` / `util.SplitMixRng` in the V programs) with
 identical draw order and formulas, so both sides fit the same data. Every program verifies
 convergence and agreement **before** timing; the aggregator then compares the declared
 `check_*` outputs (coefficients, inertia, explained variance, sampled function values, final ODE
@@ -468,7 +468,7 @@ VSLBENCH {"suite":"blas","routine":"dgemm","level":3,"size":"1000x1000x1000","ba
 Fields: `suite`, `routine`, `level`, `size`, `backend`, `elapsed_ns`, then
 `gflops` for Level-3/LAPACK or `gbps` for Level-1/2. The helpers live in
 [`util/report.v`](util/report.v); the same `VSLBENCH` prefix is what
-`run_matrix.py` collects.
+`run_matrix.vsh` collects.
 
 `blas/oracle_test.v` and `lapack/oracle_test.v` check the public API against
 analytically known results with explicit tolerances (and non-finite cases),

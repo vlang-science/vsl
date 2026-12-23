@@ -7,8 +7,10 @@ vsl_dir="$(cd -- "${script_dir}/.." && pwd)"
 module_root="$(dirname -- "${vsl_dir}")"
 
 portable_packages=(
+	vsl/.github/scripts/gsllinks
 	vsl/blas
 	vsl/blas/blas64
+	vsl/benchmarks/matrix
 	vsl/benchmarks/util
 	vsl/compute
 	vsl/deriv

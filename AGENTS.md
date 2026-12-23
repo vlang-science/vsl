@@ -48,7 +48,7 @@ The map below reflects the real top-level tree of `main`.
 | `vcl/` (`compute/`, `internal/`) | OpenCL backend (`-d vsl_vcl_dlopencl` for dlopen mode) | |
 | `benchmarks/` (`util/`, `vs_numpy/`, `vs_scipy/`) | Reproducible benchmark programs and Python baselines | Not release API |
 | `examples/` | Runnable examples (one `main` per directory) | Compiled by `bin/test` unless `--skip-examples` |
-| `bin/`, `tools/`, `.github/` | Test runners (`bin/test`, `bin/test-windows`), `tools/audit_public_docs.py`, CI and Danger.js | |
+| `bin/`, `tools/`, `.github/` | Test runners (`bin/test`, `bin/test-windows`), `tools/audit_public_docs.vsh`, CI and Danger.js | |
 | `docs/`, `static/`, `docker/` | Guides, ADRs, assets, container images | `docs/adr/` records architecture decisions; public portal and API docs live in [`vlang-science.github.io`](https://vlang-science.github.io/vsl/) |
 
 ---
@@ -125,8 +125,8 @@ only without it.
   an invalid norm).
 - **Public docs:** every `pub fn|struct|interface|enum|type|const` outside `examples/**`,
   `benchmarks/**`, `**/*_test.v`, `**/spv*.v`, `**/_cfun*.v`, `**/_ctypes*.v`, and `**/*.c.v` must
-  have an immediate `//` doc comment (skipping `@[...]` attributes). Verify with `python3
-  tools/audit_public_docs.py --summary` (must print `missing_public_docs=0`). CI runs this gate.
+  have an immediate `//` doc comment (skipping `@[...]` attributes). Verify with `v run
+  tools/audit_public_docs.vsh --summary` (must print `missing_public_docs=0`). CI runs this gate.
 - **No dead assertions:** never chain several `or { return }` blocks in one `fn test_*`. The first
   early `return` skips every later assertion. Use one failure mode per test function or assert
   errors explicitly:
@@ -209,7 +209,7 @@ systemd-run --user --scope --quiet --working-directory="$HOME/.vmodules" \
 
 # 3. Repository gates (no V compiler needed)
 cd "$HOME/.vmodules/vsl"
-python3 tools/audit_public_docs.py --summary   # MUST print missing_public_docs=0
+v run tools/audit_public_docs.vsh --summary   # MUST print missing_public_docs=0
 ./bin/test-windows --check
 bash -n bin/test bin/test-windows
 node --test .github/danger/dangerfile.test.mjs
@@ -237,7 +237,7 @@ the matrix. Never use `systemd-run` on GitHub-hosted runners.
 | Workflow | Trigger | What it enforces |
 |---|---|---|
 | `.github/workflows/ci.yml` | PR / `main` | Linux (pure-V, C backends), macOS, Windows smoke test matrix; examples |
-| `.github/workflows/v-lint.yml` | PR / `main` (`**.md`, `**.v`) | `v check-md`, `v fmt -verify`, `audit_public_docs.py --summary` |
+| `.github/workflows/v-lint.yml` | PR / `main` (`**.md`, `**.v`) | `v check-md`, `v fmt -verify`, `audit_public_docs.vsh --summary` |
 | `.github/workflows/danger.yml` | `pull_request_target` (fork-safe) | Linked issue (fail), new top-level dir, PR size, `.v` changes without tests, docs-audit reminder |
 | `.github/workflows/benchmark-pr-comment.yml` | PR touching kernels or benchmarks | NumPy comparison comment |
 | `.github/workflows/mega-linter.yml` | PR / `main` | Broad lint sweep |

@@ -10,11 +10,59 @@ BDF at the same tolerances. Missing SciPy yields explicit ``skipped`` records.
 
 from __future__ import annotations
 
+import json
+import math
+import resource
+import statistics
 import sys
-from pathlib import Path
+import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from bench_records import emit, peak_rss_kib, skipped, stats_fields, timed  # noqa: E402
+PREFIX = "VSLBENCH "
+
+
+def _sanitize(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, (list, tuple)):
+        return [_sanitize(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _sanitize(v) for k, v in value.items()}
+    return value
+
+
+def emit(record: dict) -> None:
+    print(PREFIX + json.dumps(_sanitize(record), allow_nan=False), flush=True)
+
+
+def skipped(suite: str, case: str, impl: str, reason: str) -> dict:
+    return {"suite": suite, "case": case, "impl": impl, "status": "skipped", "skip_reason": reason}
+
+
+def peak_rss_kib() -> float:
+    return float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+
+
+def timed(body, repetitions: int, warmups: int) -> list[float]:
+    for _ in range(warmups):
+        body()
+    samples = []
+    for _ in range(repetitions):
+        started = time.perf_counter_ns()
+        body()
+        samples.append((time.perf_counter_ns() - started) / 1e6)
+    return samples
+
+
+def stats_fields(samples: list[float]) -> dict:
+    ordered = sorted(samples)
+    mean = sum(ordered) / len(ordered)
+    return {
+        "median_ms": statistics.median(ordered),
+        "mean_ms": mean,
+        "stddev_ms": math.sqrt(sum((s - mean) ** 2 for s in ordered) / len(ordered)),
+        "min_ms": ordered[0],
+        "max_ms": ordered[-1],
+    }
 
 POINTS = 100000
 STRIDE = 1009

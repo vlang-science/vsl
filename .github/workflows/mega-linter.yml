@@ -51,11 +51,16 @@ jobs:
           # improve performance
           fetch-depth: 0
 
+      - name: Setup V
+        uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
+        with:
+          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+
       - name: Test GNU GSL manual link checker
-        run: python3 .github/scripts/test_check_gsl_links.py
+        run: v test .github/scripts/gsllinks
 
       - name: Check GNU GSL manual links
-        run: python3 .github/scripts/check-gsl-links.py
+        run: v run .github/scripts/check_gsl_links.vsh
 
       # MegaLinter
       - name: MegaLinter

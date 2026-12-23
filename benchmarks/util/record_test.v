@@ -29,3 +29,20 @@ fn test_summarize_samples_computes_median_and_spread() {
 	assert stats.mean == 2.5
 	assert stats.stddev > 1.1 && stats.stddev < 1.2
 }
+
+fn test_splitmix_rng_and_timed_ms() {
+	mut g := new_splitmix_rng(20261130)
+	first := g.next_u64()
+	assert first != 0
+	u := g.uniform()
+	assert u >= -1.0 && u < 1.0
+	mut calls := [0]
+	samples := timed_ms(fn [mut calls] () {
+		calls[0]++
+	}, 3, 2)
+	assert calls[0] == 5
+	assert samples.len == 3
+	for s in samples {
+		assert s >= 0.0
+	}
+}

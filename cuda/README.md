@@ -37,7 +37,7 @@ parity tests: `cuda/compute/numerical_validation_test.v`
 ([#281](https://github.com/vlang-science/vsl/issues/281)).
 
 The V-owned LayerNorm PTX (`cuda/kernels/layernorm.cu`, rebuilt with
-`cuda/kernels/build_ptx.sh`) uses one warp per row with the row in registers
+`cuda/kernels/build_ptx.vsh`) uses one warp per row with the row in registers
 for `cols <= 1024` (f32) / `512` (f64), and one block per row with the row
 staged in shared memory for wider rows; loads are `float4`/`double2` when
 `cols` is a multiple of the vector width and pointers are 16-byte aligned

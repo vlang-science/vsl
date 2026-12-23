@@ -128,7 +128,7 @@ vsl.compute.ComputeContext (Backend: auto | vulkan | vcl | cuda | cpu)
 | `vsl_blas_cblas`, `vsl_blas_generic_cblas` | `blas/*_d_vsl_blas_cblas*.v`, `blas/cflags_d_*.v` | OpenBLAS / generic CBLAS backend |
 | `vsl_lapack_lapacke` | `lapack/*_d_vsl_lapack_lapacke.v`, `lapack/*_notd_*` | LAPACKE backend and pure-V fallback |
 | `vulkan` | `compute/context_d_vulkan.v`, `compute/elementwise_d_vulkan.v`, `la/vulkan_d_vulkan.v` | Vulkan dispatch |
-| `cuda` | `cuda/compute/layernorm_impl_d_cuda.v` and `_notd_` | V-owned LayerNorm PTX kernel (`cuda/kernels/`, regenerate with `build_ptx.sh`); cuDNN 9 has no LayerNorm |
+| `cuda` | `cuda/compute/layernorm_impl_d_cuda.v` and `_notd_` | V-owned LayerNorm PTX kernel (`cuda/kernels/`, regenerate with `build_ptx.vsh`); cuDNN 9 has no LayerNorm |
 | `vsl_mpi` | `la/sparse_config_d_vsl_mpi.v`, `la/sparse_config_notd_vsl_mpi.v` | MPI-aware sparse configuration |
 | `vsl_vcl_dlopencl`, `vsl_vulkan_dlopen` | `vcl/_cfun*`, `vulkan/_cfun*` | Load OpenCL / Vulkan libraries with `dlopen` |
 
@@ -155,7 +155,7 @@ before allocating.
   Windows-portable subset; `--check` verifies that every test directory is classified.
 - **Local caps:** run one V process at a time under `systemd-run` (2 GiB, no swap, `VJOBS=1`); see
   Section 9 of [`../AGENTS.md`](../AGENTS.md).
-- **Public docs gate:** [`../tools/audit_public_docs.py`](../tools/audit_public_docs.py) must
+- **Public docs gate:** [`../tools/audit_public_docs.vsh`](../tools/audit_public_docs.vsh) must
   report `missing_public_docs=0`; it runs in `v-lint.yml`.
 - **Test independence:** never chain several `or { return }` blocks in one `fn test_*`.
 - **Benchmarks:** [`../benchmarks/`](../benchmarks/) contains Level 1/2/3 BLAS, LAPACK, FFT,

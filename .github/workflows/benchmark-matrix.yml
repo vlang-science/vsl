@@ -62,7 +62,8 @@ jobs:
           QUICK: ${{ inputs.quick && '--quick' || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/bench-out"
-          "$RUNNER_TEMP/bench-venv/bin/python" benchmarks/run_matrix.py \
+          v run benchmarks/run_matrix.vsh \
+            --python "$RUNNER_TEMP/bench-venv/bin/python" \
             --suite blas --suite matmul --suite gemv --suite conv2d \
             --suite lapack --suite fft --suite cuda --suite ml \
             --suite special --suite ode $QUICK \

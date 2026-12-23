@@ -223,7 +223,7 @@ export function evaluatePr({ pr, git, config = VSL_DANGER_CONFIG }, { fail, warn
 	}
 	if (nonTestVFiles.length > 0) {
 		message(
-			'Reminder: run `python3 tools/audit_public_docs.py --summary` (`missing_public_docs=0`) and `v fmt -verify` on the changed `.v` files locally to ensure all new or updated `pub` declarations have immediate `//` doc comments.'
+			'Reminder: run `v run tools/audit_public_docs.vsh --summary` (`missing_public_docs=0`) and `v fmt -verify` on the changed `.v` files locally to ensure all new or updated `pub` declarations have immediate `//` doc comments.'
 		);
 	}
 }

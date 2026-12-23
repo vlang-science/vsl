@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'benchmarks/vs_numpy/**/*.v'
+      - 'benchmarks/vs_numpy/**/*.vsh'
       - 'benchmarks/vs_numpy/**/*.py'
       - 'benchmarks/util/**/*.v'
       - 'blas/**/*.v'

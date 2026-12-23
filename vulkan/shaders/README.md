@@ -5,7 +5,7 @@ Compile and embed:
 ```bash
 cd vulkan/shaders
 glslangValidator -S comp -V vector_mul.glsl -o vector_mul.spv
-python3 embed_spv.py vector_mul.spv   # paste into ../spv_adam.v
+v run embed_spv.vsh vector_mul.spv   # paste into ../spv_adam.v
 ```
 
 Shaders:
@@ -26,7 +26,7 @@ Activation SPIR-V is embedded in `../spv_activations.v`. After editing an
 activation shader, regenerate and format the embedded file from `~/.vmodules`:
 
 ```sh
-./vsl/vulkan/shaders/build_activations.sh
+v run ./vsl/vulkan/shaders/build_activations.vsh
 VJOBS=2 v fmt -w ./vsl/vulkan/spv_activations.v
 ```
 

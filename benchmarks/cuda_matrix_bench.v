@@ -8,7 +8,7 @@
 // `VSLBENCH {json}` line per implementation. A missing GPU or driver produces
 // `skipped` records with the reason; nothing is measured then.
 //
-// Compile with the aggregator (benchmarks/run_matrix.py) or by hand:
+// Compile with the aggregator (benchmarks/run_matrix.vsh) or by hand:
 //   v -no-parallel -cc gcc -prod -d cuda -o cuda_matrix_bench ./vsl/benchmarks/cuda_matrix_bench.v
 module main
 
