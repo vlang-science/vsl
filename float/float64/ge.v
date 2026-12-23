@@ -7,6 +7,9 @@ import sync
 //  A += alpha * x * yᵀ
 // where A is an m×n dense matrix, x and y are vectors, and alpha is a scalar.
 pub fn ger(m u32, n u32, alpha f64, x []f64, incx u32, y []f64, incy u32, mut a []f64, lda u32) {
+	if m == 0 || n == 0 {
+		return
+	}
 	if incx == 1 && incy == 1 {
 		for i, xv in x[..m] {
 			axpy_unitary(alpha * xv, y[..n], mut a[u32(i) * lda..u32(i) * lda + n])
@@ -14,13 +17,16 @@ pub fn ger(m u32, n u32, alpha f64, x []f64, incx u32, y []f64, incy u32, mut a 
 		return
 	}
 
+	// Sign-extend 32-bit strides before comparing: under 64-bit int, int(u32(-1)) > 0.
+	s_incx := int(i32(incx))
+	s_incy := int(i32(incy))
 	mut ky := u32(0)
 	mut kx := u32(0)
-	if int(incy) < 0 {
-		ky = u32(-int(n - 1) * int(incy))
+	if s_incy < 0 {
+		ky = u32(-(int(n) - 1) * s_incy)
 	}
-	if int(incx) < 0 {
-		kx = u32(-int(m - 1) * int(incx))
+	if s_incx < 0 {
+		kx = u32(-(int(m) - 1) * s_incx)
 	}
 
 	mut ix := kx

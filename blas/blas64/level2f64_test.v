@@ -67,6 +67,17 @@ fn test_dger() {
 	original2 := a2_flat.clone()
 	dger(2, 2, 0.0, x2, 1, y2, 1, mut a2_flat, 2)
 	assert float64.arrays_tolerance(a2_flat, original2, test_tol), 'DGER test 2 failed: matrix should be unchanged'
+
+	// Test case 3: Negative increments
+	x3 := [1.0, 2.0]
+	y3 := [3.0, 4.0]
+	mut a3_neg_x := [1.0, 2.0, 3.0, 4.0]
+	dger(2, 2, 1.0, x3, -1, y3, 1, mut a3_neg_x, 2)
+	assert float64.arrays_tolerance(a3_neg_x, [7.0, 10.0, 6.0, 8.0], test_tol), 'DGER negative incx failed: got ${a3_neg_x}'
+
+	mut a3_neg_y := [1.0, 2.0, 3.0, 4.0]
+	dger(2, 2, 1.0, x3, 1, y3, -1, mut a3_neg_y, 2)
+	assert float64.arrays_tolerance(a3_neg_y, [5.0, 5.0, 11.0, 10.0], test_tol), 'DGER negative incy failed: got ${a3_neg_y}'
 }
 
 fn test_dtrsv() {

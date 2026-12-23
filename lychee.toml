@@ -7,6 +7,11 @@ exclude = [
   '^https://www\.gnu\.org/software/gsl/doc/html(?:/.*)?$',
 ]
 
+exclude_path = [
+  '.github/danger/package-lock.json',
+  'megalinter-reports',
+]
+
 # Keep retries bounded without accepting timeouts or rate limits as success.
 # GitHub intermittently answers 503 under load, so retry with a generous backoff.
 timeout = 30

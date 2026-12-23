@@ -87,3 +87,33 @@ fn test_ger() {
 		}
 	}
 }
+
+fn test_ger_negative_increments() {
+	x := [1.0, 2.0]
+	y := [3.0, 4.0]
+
+	mut a_neg_x := [1.0, 2.0, 3.0, 4.0]
+	ger(2, 2, 1.0, x, u32(-1), y, 1, mut a_neg_x, 2)
+	assert a_neg_x == [7.0, 10.0, 6.0, 8.0]
+
+	mut a_neg_y := [1.0, 2.0, 3.0, 4.0]
+	ger(2, 2, 1.0, x, 1, y, u32(-1), mut a_neg_y, 2)
+	assert a_neg_y == [5.0, 5.0, 11.0, 10.0]
+
+	mut a_neg_xy := [1.0, 2.0, 3.0, 4.0]
+	ger(2, 2, 1.0, x, u32(-1), y, u32(-1), mut a_neg_xy, 2)
+	assert a_neg_xy == [9.0, 8.0, 7.0, 7.0]
+
+	// Non-unit negative strides with rectangular matrix and lda > n.
+	x_strided := [10.0, 99.0, 20.0]
+	y_strided := [1.0, 99.0, 2.0, 99.0, 3.0]
+	mut a_strided := [1.0, 2.0, 3.0, -99.0, 4.0, 5.0, 6.0, -99.0]
+	ger(2, 3, 2.0, x_strided, u32(-2), y_strided, u32(-2), mut a_strided, 4)
+	assert a_strided == [121.0, 82.0, 43.0, -99.0, 64.0, 45.0, 26.0, -99.0]
+
+	// Zero-dimension early return with negative strides.
+	mut a_empty := [1.0, 2.0]
+	ger(0, 2, 1.0, []f64{}, u32(-1), y, u32(-1), mut a_empty, 2)
+	ger(2, 0, 1.0, x, u32(-1), []f64{}, u32(-1), mut a_empty, 1)
+	assert a_empty == [1.0, 2.0]
+}
