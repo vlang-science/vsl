@@ -91,7 +91,7 @@ jobs:
 
       - name: Post sticky PR comment (same-repository PRs only)
         if: github.event.pull_request.head.repo.full_name == github.repository
-        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v3
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           header: vsl-vs-numpy
           path: ${{ runner.temp }}/vs_numpy_pr.md
