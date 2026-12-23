@@ -50,12 +50,13 @@ pub:
 
 fn default_fetch(url string) !int {
 	res := http.fetch(http.FetchConfig{
-		url:           url
-		method:        .get
-		user_agent:    'VSL GSL manual link checker'
-		read_timeout:  request_timeout_seconds * time.second
-		write_timeout: request_timeout_seconds * time.second
-		max_retries:   0
+		url:                      url
+		method:                   .get
+		user_agent:               'VSL GSL manual link checker'
+		read_timeout:             15 * time.second
+		write_timeout:            15 * time.second
+		max_retries:              3
+		disable_connection_reuse: true
 	}) or { return err }
 	return res.status_code
 }

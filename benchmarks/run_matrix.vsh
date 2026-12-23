@@ -2,143 +2,45 @@
 
 // VSL benchmark matrix aggregator (vlang-science/vsl#528, #529).
 
+import flag
 import matrix
 import os
 import time
 import x.json2
 
-fn print_usage() {
-	println('usage: run_matrix.vsh [--suite SUITE] [--list] [--quick] [--json-out PATH] [--md-out PATH] [--v-cmd CMD] [--v-src-root DIR] [--build-dir DIR] [--python PY] [--threads N] [--march-native] [--merge JSON...] [--no-fail-on-mismatch]')
-}
-
 fn main() {
 	bench_dir := os.abs_path(os.dir(@FILE))
 	default_suites := matrix.default_suites()
+	default_python := os.find_abs_path_of_executable('python3') or { 'python3' }
 
-	mut selected_suites := []string{}
-	mut list_only := false
-	mut quick := false
-	mut json_out := ''
-	mut md_out := ''
-	mut v_cmd_str := os.getenv_opt('VSL_BENCH_V') or { 'v' }
-	mut v_src_root := os.getenv_opt('VSL_BENCH_V_SRC') or { bench_dir }
-	mut build_dir := ''
-	mut python := os.find_abs_path_of_executable('python3') or { 'python3' }
-	mut threads := 1
-	mut march_native := false
-	mut merge_paths := []string{}
-	mut no_fail_on_mismatch := false
+	mut fp := flag.new_flag_parser(os.args)
+	fp.application('run_matrix.vsh')
+	fp.description('VSL benchmark matrix aggregator (vlang-science/vsl#528, #529).')
+	fp.skip_executable()
 
-	args := os.args[1..]
-	mut i := 0
-	for i < args.len {
-		arg := args[i]
-		match arg {
-			'-h', '--help' {
-				print_usage()
-				return
-			}
-			'--list' {
-				list_only = true
-				i++
-			}
-			'--quick' {
-				quick = true
-				i++
-			}
-			'--march-native' {
-				march_native = true
-				i++
-			}
-			'--no-fail-on-mismatch' {
-				no_fail_on_mismatch = true
-				i++
-			}
-			'--suite' {
-				if i + 1 >= args.len {
-					eprintln('error: --suite requires an argument')
-					exit(2)
-				}
-				val := args[i + 1]
-				if val != 'all' && val !in default_suites {
-					eprintln('error: invalid --suite choice: ${val}')
-					exit(2)
-				}
-				selected_suites << val
-				i += 2
-			}
-			'--json-out' {
-				if i + 1 >= args.len {
-					eprintln('error: --json-out requires an argument')
-					exit(2)
-				}
-				json_out = args[i + 1]
-				i += 2
-			}
-			'--md-out' {
-				if i + 1 >= args.len {
-					eprintln('error: --md-out requires an argument')
-					exit(2)
-				}
-				md_out = args[i + 1]
-				i += 2
-			}
-			'--v-cmd' {
-				if i + 1 >= args.len {
-					eprintln('error: --v-cmd requires an argument')
-					exit(2)
-				}
-				v_cmd_str = args[i + 1]
-				i += 2
-			}
-			'--v-src-root' {
-				if i + 1 >= args.len {
-					eprintln('error: --v-src-root requires an argument')
-					exit(2)
-				}
-				v_src_root = args[i + 1]
-				i += 2
-			}
-			'--build-dir' {
-				if i + 1 >= args.len {
-					eprintln('error: --build-dir requires an argument')
-					exit(2)
-				}
-				build_dir = args[i + 1]
-				i += 2
-			}
-			'--python' {
-				if i + 1 >= args.len {
-					eprintln('error: --python requires an argument')
-					exit(2)
-				}
-				python = args[i + 1]
-				i += 2
-			}
-			'--threads' {
-				if i + 1 >= args.len {
-					eprintln('error: --threads requires an argument')
-					exit(2)
-				}
-				threads = args[i + 1].int()
-				i += 2
-			}
-			'--merge' {
-				i++
-				for i < args.len && !args[i].starts_with('-') {
-					merge_paths << args[i]
-					i++
-				}
-				if merge_paths.len == 0 {
-					eprintln('error: --merge requires at least one JSON file')
-					exit(2)
-				}
-			}
-			else {
-				eprintln('error: unrecognized argument: ${arg}')
-				exit(2)
-			}
-		}
+	selected_suites := fp.string_multi('suite', 0, 'suite to run (repeatable; default all)')
+	list_only := fp.bool('list', 0, false, 'list suites and exit')
+	quick := fp.bool('quick', 0, false, 'smaller CUDA sizes (sets VSL_BENCH_QUICK=1)')
+	json_out := fp.string('json-out', 0, '', 'write the JSON matrix here')
+	md_out := fp.string('md-out', 0, '', 'write the Markdown table here')
+	v_cmd_str := fp.string('v-cmd', 0, os.getenv_opt('VSL_BENCH_V') or { 'v' }, 'command prefix that runs V')
+	v_src_root := fp.string('v-src-root', 0, os.getenv_opt('VSL_BENCH_V_SRC') or { bench_dir },
+		'directory V uses to find benchmark sources')
+	build_dir := fp.string('build-dir', 0, '', 'directory for compiled binaries (default: temporary)')
+	python := fp.string('python', 0, default_python, 'Python used for baselines')
+	threads := fp.int('threads', 0, 1, 'thread count pinned for reference libraries')
+	march_native := fp.bool('march-native', 0, false, 'add -cflags -march=native (local runs only)')
+	merge_mode := fp.bool('merge', 0, false, 'merge matrices (e.g. VSL and VTL) into --json-out and exit')
+	no_fail_on_mismatch := fp.bool('no-fail-on-mismatch', 0, false, 'exit 0 even when outputs disagree')
+	help := fp.bool('help', `h`, false, 'display this help and exit')
+
+	if help {
+		println(fp.usage())
+		return
+	}
+	free_args := fp.finalize() or {
+		eprintln('error: ${err}')
+		exit(2)
 	}
 
 	if list_only {
@@ -148,12 +50,12 @@ fn main() {
 		return
 	}
 
-	if merge_paths.len > 0 {
-		if json_out == '' {
-			eprintln('error: --merge requires --json-out')
+	if merge_mode {
+		if json_out == '' || free_args.len == 0 {
+			eprintln('error: --merge requires --json-out and at least one JSON file')
 			exit(2)
 		}
-		merged := matrix.merge_files(merge_paths) or {
+		merged := matrix.merge_files(free_args) or {
 			eprintln('merge failed: ${err}')
 			exit(1)
 		}
@@ -163,6 +65,16 @@ fn main() {
 			exit(1)
 		}
 		return
+	}
+	if free_args.len > 0 {
+		eprintln('error: unexpected positional arguments: ${free_args.join(' ')}')
+		exit(2)
+	}
+	for s in selected_suites {
+		if s != 'all' && s !in default_suites {
+			eprintln('error: invalid --suite choice: ${s}')
+			exit(2)
+		}
 	}
 
 	selected := if selected_suites.len == 0 || 'all' in selected_suites {
@@ -216,17 +128,17 @@ fn main() {
 			name: spec.primary
 		})
 		mut results := (agg[name] or { []map[string]json2.Any{} }).clone()
-		for idx_i := 0; idx_i < results.len; idx_i++ {
-			for idx_j := idx_i + 1; idx_j < results.len; idx_j++ {
-				ca := (results[idx_i]['case'] or { json2.null }).str()
-				cb := (results[idx_j]['case'] or { json2.null }).str()
-				if cb < ca {
-					tmp := results[idx_i]
-					results[idx_i] = results[idx_j]
-					results[idx_j] = tmp
-				}
+		results.sort_with_compare(fn (a &map[string]json2.Any, b &map[string]json2.Any) int {
+			ca := unsafe { ((*a)['case'] or { json2.null }).str() }
+			cb := unsafe { ((*b)['case'] or { json2.null }).str() }
+			if ca < cb {
+				return -1
 			}
-		}
+			if ca > cb {
+				return 1
+			}
+			return 0
+		})
 		mut results_any := []json2.Any{cap: results.len}
 		for r in results {
 			if (r['status'] or { json2.null }).str() == 'fail' {

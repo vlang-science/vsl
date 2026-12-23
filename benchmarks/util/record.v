@@ -1,6 +1,7 @@
 module util
 
 import math
+import math.stats as mstats
 import os
 import time
 
@@ -135,27 +136,13 @@ pub fn summarize_samples(samples []f64) SampleStats {
 	}
 	mut sorted := samples.clone()
 	sorted.sort()
-	mut total := 0.0
-	for s in sorted {
-		total += s
-	}
-	mean := total / f64(sorted.len)
-	mut sq := 0.0
-	for s in sorted {
-		sq += (s - mean) * (s - mean)
-	}
-	mid := sorted.len / 2
-	median := if sorted.len % 2 == 1 {
-		sorted[mid]
-	} else {
-		(sorted[mid - 1] + sorted[mid]) / 2.0
-	}
+	avg := mstats.mean(sorted)
 	return SampleStats{
-		median: median
-		mean:   mean
-		stddev: math.sqrt(sq / f64(sorted.len))
-		min:    sorted[0]
-		max:    sorted[sorted.len - 1]
+		median: mstats.median(sorted)
+		mean:   avg
+		stddev: mstats.population_stddev_mean(sorted, avg)
+		min:    mstats.min(sorted)
+		max:    mstats.max(sorted)
 	}
 }
 
