@@ -100,9 +100,9 @@ pub fn (mut o Bins) append(x []f64, id int, extra voidptr) {
 	if idx < 0 {
 		errors.vsl_panic('coordinates ${x} are out of range', .erange)
 	}
-	mut bin := o.find_bin_by_index(idx)
-	if isnil(bin) {
+	mut bin := o.find_bin_by_index(idx) or {
 		errors.vsl_panic('bin index ${idx} is out of range', .erange)
+		return
 	}
 	xcopy := x.clone()
 	bin.entries << &BinEntry{id, xcopy, extra}
@@ -113,11 +113,12 @@ pub fn (mut o Bins) clear() {
 	o.all = []&Bin{}
 }
 
-// find_bin_by_index finds or allocate new bin corresponding to index idx
-pub fn (mut o Bins) find_bin_by_index(idx int) &Bin {
+// find_bin_by_index finds or allocates a new bin corresponding to index idx,
+// returning none when idx is out of range.
+pub fn (mut o Bins) find_bin_by_index(idx int) ?&Bin {
 	// check
 	if idx < 0 || idx >= o.all.len {
-		return unsafe { nil }
+		return none
 	}
 	// allocate new bin if necessary
 	if isnil(o.all[idx]) {
@@ -167,7 +168,7 @@ pub fn (mut o Bins) find_closest(x []f64) (int, f64) {
 		return id_closest, sq_dist_min
 	}
 	// search for the closest point
-	bin := o.find_bin_by_index(idx)
+	bin := o.find_bin_by_index(idx) or { return id_closest, sq_dist_min }
 	for entry in bin.entries {
 		mut d := 0.0
 		for k in 0 .. o.ndim {

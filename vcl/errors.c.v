@@ -96,7 +96,7 @@ pub fn error_or_default[T](code ClInt, default T) !T {
 
 pub fn typed_error[T](code ClInt) !T {
 	if code == success {
-		return
+		return T{}
 	}
 	return ErrVCL(code).err()
 }

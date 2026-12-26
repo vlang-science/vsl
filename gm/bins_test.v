@@ -16,6 +16,10 @@ fn test_bins_insert_find_closest_and_empty_queries() {
 	assert math.abs(squared_distance - 0.01) < 1e-12
 	assert bins.calc_index([1.0, 1.0]) >= 0
 	assert bins.calc_index([1.1, 1.0]) == -1
+	assert bins.find_bin_by_index(-1) == none
+	assert bins.find_bin_by_index(1000) == none
+	valid_bin := bins.find_bin_by_index(0) or { panic('expected bin 0') }
+	assert valid_bin.index == 0
 }
 
 fn test_bins_duplicate_point_is_not_inserted_twice() {
