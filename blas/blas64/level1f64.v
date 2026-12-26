@@ -2,6 +2,7 @@ module blas64
 
 import vsl.float.float64
 import math
+import simd
 
 // dnrm2 computes the Euclidean norm of a vector,
 //  sqrt(\sum_i x[i] * x[i]).
@@ -49,8 +50,20 @@ pub fn dasum(n int, x []f64, incx int) f64 {
 		panic(short_x)
 	}
 	if incx == 1 {
-		for v in x[..n] {
-			sum += math.abs(v)
+		mut acc0 := simd.splat_f64x4(0)
+		mut acc1 := simd.splat_f64x4(0)
+		mut i := 0
+		for ; i + 8 <= n; i += 8 {
+			acc0 += simd.load_f64x4_at(x, i).abs()
+			acc1 += simd.load_f64x4_at(x, i + 4).abs()
+		}
+		for ; i + 4 <= n; i += 4 {
+			acc0 += simd.load_f64x4_at(x, i).abs()
+		}
+		lanes := (acc0 + acc1).to_array()
+		sum = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3])
+		for ; i < n; i++ {
+			sum += math.abs(x[i])
 		}
 		return sum
 	}
@@ -296,7 +309,19 @@ pub fn drot(n int, mut x []f64, incx int, mut y []f64, incy int, c f64, s f64) {
 		panic(short_y)
 	}
 	if incx == 1 && incy == 1 {
-		for i, vx in x[..n] {
+		vc := simd.splat_f64x4(c)
+		vs := simd.splat_f64x4(s)
+		mut i := 0
+		for ; i + 4 <= n; i += 4 {
+			vx := simd.load_f64x4_at(x, i)
+			vy := simd.load_f64x4_at(y, i)
+			nx := vc * vx + vs * vy
+			ny := vc * vy - vs * vx
+			nx.store_at(mut x, i)
+			ny.store_at(mut y, i)
+		}
+		for ; i < n; i++ {
+			vx := x[i]
 			vy := y[i]
 			x[i] = c * vx + s * vy
 			y[i] = c * vy - s * vx

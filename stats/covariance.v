@@ -10,14 +10,14 @@ mut:
 	has bool
 }
 
-@[inline]
+@[inline; noalloc]
 fn cov_two_sum(a f64, b f64) (f64, f64) {
 	s := a + b
 	v := s - a
 	return s, (a - (s - v)) + (b - v)
 }
 
-@[inline]
+@[inline; noalloc]
 fn cov_two_prod(a f64, b f64) (f64, f64) {
 	p := a * b
 	split := 134217729.0

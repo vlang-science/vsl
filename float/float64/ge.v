@@ -46,28 +46,20 @@ pub fn gemv_n(m u32, n u32, alpha f64, a []f64, lda u32, x []f64, incx int, beta
 	if incx == 1 && incy == 1 {
 		workers := gemv_n_workers(m, n, 8)
 		if workers > 1 {
-			mut wg := sync.new_waitgroup()
-			wg.add(workers)
-			base := int(m) / workers
-			rem := int(m) % workers
-			for t in 0 .. workers {
-				r0 := t * base + (if t < rem { t } else { rem })
-				r1 := r0 + base + (if t < rem { 1 } else { 0 })
-				go fn (m u32, n u32, alpha f64, a []f64, lda u32, x []f64, beta f64, mut y []f64, r0 int, r1 int, mut wg sync.WaitGroup) {
-					defer {
-						wg.done()
-					}
-					for i in r0 .. r1 {
-						sum := dot_unitary(a[lda * u32(i)..lda * u32(i) + n], x)
-						if beta == 0 {
-							y[i] = alpha * sum
-						} else {
-							y[i] = beta * y[i] + alpha * sum
-						}
-					}
-				}(m, n, alpha, a, lda, x, beta, mut y, r0, r1, mut wg)
+			if y.len < int(m) {
+				panic('gemv_n: destination is shorter than m')
 			}
-			wg.wait()
+			y_ptr := unsafe { &f64(y.data) }
+			sync.parallel_for(0, int(m), fn [n, alpha, a, lda, x, beta, y_ptr] (i int) {
+				sum := dot_unitary(a[lda * u32(i)..lda * u32(i) + n], x)
+				unsafe {
+					if beta == 0 {
+						y_ptr[i] = alpha * sum
+					} else {
+						y_ptr[i] = beta * y_ptr[i] + alpha * sum
+					}
+				}
+			}, workers: workers)
 			return
 		}
 		for i in 0 .. m {

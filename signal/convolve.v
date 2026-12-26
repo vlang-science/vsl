@@ -1,6 +1,7 @@
 module signal
 
 import math
+import simd
 
 // ConvolveMode selects the output-length convention.
 pub enum ConvolveMode {
@@ -20,10 +21,12 @@ fn finite_sequence(values []f64, name string) ! {
 	}
 }
 
+@[noalloc]
 fn math_is_non_finite(value f64) bool {
 	return math.is_nan(value) || math.is_inf(value, 0)
 }
 
+@[direct_array_access]
 fn full_convolution(a []f64, b []f64) ![]f64 {
 	finite_sequence(a, 'first sequence') or {
 		return err
@@ -33,8 +36,18 @@ fn full_convolution(a []f64, b []f64) ![]f64 {
 	}
 	mut result := []f64{len: a.len + b.len - 1}
 	for i, first in a {
-		for j, second in b {
-			result[i + j] += first * second
+		if first == 0.0 {
+			continue
+		}
+		vf := simd.splat_f64x4(first)
+		mut j := 0
+		for ; j + 4 <= b.len; j += 4 {
+			vb := simd.load_f64x4_at(b, j)
+			vr := simd.load_f64x4_at(result, i + j)
+			vb.mul_add(vf, vr).store_at(mut result, i + j)
+		}
+		for ; j < b.len; j++ {
+			result[i + j] += first * b[j]
 		}
 	}
 	return result

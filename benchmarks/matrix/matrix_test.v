@@ -1,7 +1,7 @@
 module matrix
 
 import math
-import x.json2
+import json2
 
 fn ok(case_id string, impl string, median f64) map[string]json2.Any {
 	mut r := map[string]json2.Any{}

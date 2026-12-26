@@ -153,48 +153,35 @@ fn dgemm_parallel(a_trans Transpose, b_trans Transpose, m int, n int, k int, a [
 		dgemm_serial(a_trans, b_trans, m, n, k, a, lda, b, ldb, mut c, ldc, alpha)
 		return
 	}
-	mut wg := sync.new_waitgroup()
-	wg.add(worker_count)
-	defer {
-		wg.wait()
-	}
 	n_block_columns := blocks(n, block_size)
-	for worker_index in 0 .. worker_count {
-		go fn (a_trans Transpose, b_trans Transpose, m int, n int, max_k_len int, a []f64, lda int, b []f64, ldb int, mut c []f64, ldc int, alpha f64, worker_index int, worker_count int, n_block_columns int, mut wg sync.WaitGroup) {
-			defer {
-				wg.done()
+	tile_count := blocks(m, block_size) * n_block_columns
+	sync.parallel_for(0, tile_count, fn [a_trans, b_trans, m, n, max_k_len, a, lda, b, ldb, mut c, ldc, alpha, n_block_columns] (tile_index int) {
+		block_row := tile_index / n_block_columns
+		block_column := tile_index % n_block_columns
+		i := block_row * block_size
+		j := block_column * block_size
+		leni := math.min(block_size, m - i)
+		lenj := math.min(block_size, n - j)
+		mut c_sub := slice_view_f64(*c, ldc, i, j, leni, lenj)
+		// Compute A_ik B_kj for all k.
+		for k_idx := 0; k_idx < max_k_len; k_idx += block_size {
+			lenk := math.min(block_size, max_k_len - k_idx)
+			mut a_sub := []f64{}
+			mut b_sub := []f64{}
+			if a_trans == .trans {
+				a_sub = slice_view_f64(a, lda, k_idx, i, lenk, leni)
+			} else {
+				a_sub = slice_view_f64(a, lda, i, k_idx, leni, lenk)
 			}
-			tile_count := blocks(m, block_size) * n_block_columns
-			for tile_index := worker_index; tile_index < tile_count; tile_index += worker_count {
-				block_row := tile_index / n_block_columns
-				block_column := tile_index % n_block_columns
-				i := block_row * block_size
-				j := block_column * block_size
-				leni := math.min(block_size, m - i)
-				lenj := math.min(block_size, n - j)
-				mut c_sub := slice_view_f64(*c, ldc, i, j, leni, lenj)
-				// Compute A_ik B_kj for all k.
-				for k := 0; k < max_k_len; k += block_size {
-					lenk := math.min(block_size, max_k_len - k)
-					mut a_sub := []f64{}
-					mut b_sub := []f64{}
-					if a_trans == .trans {
-						a_sub = slice_view_f64(a, lda, k, i, lenk, leni)
-					} else {
-						a_sub = slice_view_f64(a, lda, i, k, leni, lenk)
-					}
-					if b_trans == .trans {
-						b_sub = slice_view_f64(b, ldb, j, k, lenj, lenk)
-					} else {
-						b_sub = slice_view_f64(b, ldb, k, j, lenk, lenj)
-					}
-					dgemm_serial(a_trans, b_trans, leni, lenj, lenk, a_sub, lda, b_sub, ldb, mut
-						c_sub, ldc, alpha)
-				}
+			if b_trans == .trans {
+				b_sub = slice_view_f64(b, ldb, j, k_idx, lenj, lenk)
+			} else {
+				b_sub = slice_view_f64(b, ldb, k_idx, j, lenk, lenj)
 			}
-		}(a_trans, b_trans, m, n, max_k_len, a, lda, b, ldb, mut c, ldc, alpha,
-			worker_index, worker_count, n_block_columns, mut wg)
-	}
+			dgemm_serial(a_trans, b_trans, leni, lenj, lenk, a_sub, lda, b_sub, ldb, mut
+				c_sub, ldc, alpha)
+		}
+	}, workers: worker_count)
 }
 
 // dgemm_serial is serial matrix multiply

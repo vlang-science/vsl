@@ -101,20 +101,12 @@ fn sgemm_pure_no_trans(m int, n int, k int, alpha f32, a []f32, lda int, b []f32
 		sgemm_pure_no_trans_rows(0, m, n, k, alpha, a, lda, b, ldb, beta, mut c, ldc)
 		return
 	}
-	mut wg := sync.new_waitgroup()
-	wg.add(worker_count)
-	for worker_index in 0 .. worker_count {
+	sync.parallel_for(0, worker_count, fn [row_blocks, worker_count, m, n, k, alpha, a, lda, b, ldb, beta, mut c, ldc] (worker_index int) {
 		start_row := int(((i64(worker_index) * i64(row_blocks)) / i64(worker_count)) * 8)
 		end_row := int(math.min(i64(m), ((i64(worker_index + 1) * i64(row_blocks)) / i64(worker_count)) * 8))
-		go fn (start_row int, end_row int, n int, k int, alpha f32, a []f32, lda int, b []f32, ldb int, beta f32, mut c []f32, ldc int, mut wg sync.WaitGroup) {
-			defer {
-				wg.done()
-			}
-			sgemm_pure_no_trans_rows(start_row, end_row, n, k, alpha, a, lda, b, ldb, beta,
-				mut c, ldc)
-		}(start_row, end_row, n, k, alpha, a, lda, b, ldb, beta, mut c, ldc, mut wg)
-	}
-	wg.wait()
+		sgemm_pure_no_trans_rows(start_row, end_row, n, k, alpha, a, lda, b, ldb, beta, mut
+			c, ldc)
+	}, workers: worker_count)
 }
 
 @[direct_array_access]
