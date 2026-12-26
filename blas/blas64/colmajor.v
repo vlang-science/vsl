@@ -194,6 +194,13 @@ pub fn cm_dtrsm(side Side, uplo Uplo, trans_a Transpose, diag Diagonal, m int, n
 	if m == 0 || n == 0 {
 		return
 	}
+	// The AVX2+FMA kernel vectorizes the panel updates; small problems stay on
+	// the pure-V path to avoid packing overhead.
+	if cm_dtrsm_use_avx2(m, n) {
+		if cm_dtrsm_avx2_direct(side, uplo, trans_a, diag, m, n, alpha, a, lda, mut b, ldb) != 0 {
+			return
+		}
+	}
 	non_unit := diag == .non_unit
 	if alpha != 1 {
 		for j in 0 .. n {
