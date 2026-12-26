@@ -6,7 +6,7 @@ import flag
 import matrix
 import os
 import time
-import x.json2
+import json2
 
 fn main() {
 	bench_dir := os.abs_path(os.dir(@FILE))

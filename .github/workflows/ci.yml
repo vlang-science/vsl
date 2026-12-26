@@ -134,7 +134,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move VSL source code to V Modules
         id: move_vsl_source_code_to_v_modules
@@ -282,7 +282,7 @@ jobs:
       - name: Setup V
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move VSL source code to V Modules
         run: |
@@ -360,7 +360,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: vlang/v
-          ref: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          ref: d339825c9603448b2cbff630078ffc2b746d5269
           persist-credentials: false
           path: v
 
@@ -370,7 +370,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: vlang/vc
-          ref: caf995ea5694ba9f2a044972e3b74388576bde8c
+          ref: 0e2608dd511682b3f447fd5728cd77785253cb11
           persist-credentials: false
           path: v/vc
 
@@ -517,7 +517,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move VSL source code to V Modules
         id: move_vsl_source_code_to_v_modules
@@ -596,7 +596,7 @@ jobs:
         if: ${{ success() && !cancelled() && steps.checkout_vsl.outcome == 'success' }}
         uses: vlang/setup-v@39e85ebb450a46c4411a8c23f3fd241e354bdc62
         with:
-          version: 60dc7622e6bc12996707172281b0e2dc8ee8445a
+          version: d339825c9603448b2cbff630078ffc2b746d5269
 
       - name: Move VSL source code to V Modules
         id: move_vsl_source_code_to_v_modules

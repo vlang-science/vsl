@@ -6,7 +6,7 @@ import regex
 import runtime
 import strconv
 import time
-import x.json2
+import json2
 
 pub const schema_version = 3
 pub const prefix = 'VSLBENCH '

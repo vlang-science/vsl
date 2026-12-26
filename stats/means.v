@@ -1,6 +1,7 @@
 module stats
 
 import math
+import simd
 
 // geometric_mean returns the geometric mean of a non-empty sample of positive
 // finite values, computed in log space for numerical stability.
@@ -34,9 +35,15 @@ pub fn harmonic_mean(values []f64) !f64 {
 			min_val = v
 		}
 	}
-	mut scaled_sum := 0.0
-	for v in values {
-		scaled_sum += min_val / v
+	mut acc := simd.splat_f64x4(0)
+	vmin := simd.splat_f64x4(min_val)
+	mut i := 0
+	for ; i + 4 <= values.len; i += 4 {
+		acc += vmin / simd.load_f64x4_at(values, i)
+	}
+	mut scaled_sum := acc.sum()
+	for ; i < values.len; i++ {
+		scaled_sum += min_val / values[i]
 	}
 	if scaled_sum == 0.0 {
 		return error('stats.harmonic_mean: values must be positive and finite')

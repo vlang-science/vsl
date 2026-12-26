@@ -4,7 +4,7 @@
 // Requires: gh auth with scopes read:project, project
 
 import os
-import x.json2
+import json2
 
 const project_id = 'PVT_kwDOFdXITc4BvKR5'
 const status_field = 'PVTSSF_lADOFdXITc4BvKR5zhtLiwA'
