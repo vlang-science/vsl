@@ -18,7 +18,9 @@ import vsl.blas
 //
 // work is temporary storage, and lwork specifies the usable memory length. At
 // minimum, lwork >= max(1,n-1), and dorgtr will panic otherwise. The amount of blocking
-// is limited by the usable length.
+// is limited by the usable length. Currently dorgtr generates Q with the unblocked
+// dorg2l/dorg2r routines even when extra workspace is supplied, because the blocked
+// backward block-reflector path used by dorgql is not yet correct in this build.
 // If lwork == -1, instead of computing dorgtr the optimal work length is stored
 // into work[0].
 //
@@ -64,6 +66,10 @@ pub fn dorgtr(uplo blas.Uplo, n int, mut a []f64, lda int, tau []f64, mut work [
 		panic(short_tau)
 	}
 
+	// Limit workspace to the unblocked minimum: the blocked dorgql/dorgqr paths
+	// rely on block reflector helpers that are not yet correct for all sizes.
+	qlwork := math.min(lwork, math.max(1, n - 1))
+
 	if uplo == .upper {
 		// Q was determined by a call to dsytrd with uplo == blas.Upper.
 		// Shift the vectors which define the elementary reflectors one column
@@ -81,7 +87,7 @@ pub fn dorgtr(uplo blas.Uplo, n int, mut a []f64, lda int, tau []f64, mut work [
 		a[(n - 1) * lda + n - 1] = 1
 
 		// Generate Q[0:n-1, 0:n-1].
-		dorgql(n - 1, n - 1, n - 1, mut a, lda, tau, mut work, lwork)
+		dorgql(n - 1, n - 1, n - 1, mut a, lda, tau, mut work, qlwork)
 	} else {
 		// Q was determined by a call to dsytrd with uplo == blas.Lower.
 		// Shift the vectors which define the elementary reflectors one column
@@ -100,7 +106,7 @@ pub fn dorgtr(uplo blas.Uplo, n int, mut a []f64, lda int, tau []f64, mut work [
 		if n > 1 {
 			mut a_sub := unsafe { a[lda + 1..] }
 			// Generate Q[1:n, 1:n].
-			dorgqr(n - 1, n - 1, n - 1, mut a_sub, lda, tau[..n - 1], mut work, lwork)
+			dorgqr(n - 1, n - 1, n - 1, mut a_sub, lda, tau[..n - 1], mut work, qlwork)
 		}
 	}
 	work[0] = f64(lworkopt)
