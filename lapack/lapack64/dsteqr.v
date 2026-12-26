@@ -78,8 +78,29 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 	ssfmin := math.sqrt(safmin) / eps2
 
 	// Compute the eigenvalues and eigenvectors of the tridiagonal matrix.
-	if icompz == 2 {
-		dlaset(.all, n, n, 0, 1, mut z, ldz)
+	// The QL/QR iteration applies O(n^2) plane rotations to the eigenvector
+	// matrix. In column-major z each rotation touches two strided columns (one
+	// element per row), which wastes almost every cache line. Store the
+	// eigenvectors transposed for the duration of the iteration so that every
+	// rotation operates on two contiguous n-element rows.
+	mut zt := []f64{}
+	mut ldz_work := ldz
+	mut ze := z
+	if icompz > 0 {
+		zt = []f64{len: n * n}
+		if icompz == 1 {
+			for i in 0 .. n {
+				for j in 0 .. n {
+					zt[j * n + i] = z[i * ldz + j]
+				}
+			}
+		} else {
+			for j in 0 .. n {
+				zt[j * n + j] = 1
+			}
+		}
+		unsafe { ze = zt }
+		ldz_work = n
 	}
 	maxit := 30
 	nmaxit := n * maxit
@@ -114,7 +135,14 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 					if k != i {
 						d[k] = d[i]
 						d[i] = p
-						blas.dswap(n, mut z[i..], ldz, mut z[k..], ldz)
+						blas.dswap(n, mut ze[i * ldz_work..], 1, mut ze[k * ldz_work..], 1)
+					}
+				}
+			}
+			if icompz > 0 {
+				for i in 0 .. n {
+					for j in 0 .. n {
+						z[i * ldz + j] = ze[j * n + i]
 					}
 				}
 			}
@@ -200,8 +228,7 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 				if m == l + 1 {
 					if icompz > 0 {
 						d[l], d[l + 1], work[l], work[n - 1 + l] = dlaev2(d[l], e[l], d[l + 1])
-						dlasr(.right, .variable, .backward, n, 2, work[l..], work[n - 1 + l..], mut
-							z[l..], ldz)
+						dsteqr_rot_rows(n, 2, l, false, mut ze, work)
 					} else {
 						d[l], d[l + 1] = dlae2(d[l], e[l], d[l + 1])
 					}
@@ -249,8 +276,7 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 				// If eigenvectors are desired, then apply saved rotations.
 				if icompz > 0 {
 					mm := m - l + 1
-					dlasr(.right, .variable, .backward, n, mm, work[l..], work[n - 1 + l..], mut
-						z[l..], ldz)
+					dsteqr_rot_rows(n, mm, l, false, mut ze, work)
 				}
 				d[l] -= p
 				e[l] = g
@@ -286,8 +312,7 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 				if m == l - 1 {
 					if icompz > 0 {
 						d[l - 1], d[l], work[m], work[n - 1 + m] = dlaev2(d[l - 1], e[l - 1], d[l])
-						dlasr(.right, .variable, .forward, n, 2, work[m..], work[n - 1 + m..], mut
-							z[l - 1..], ldz)
+						dsteqr_rot_rows(n, 2, m, true, mut ze, work)
 					} else {
 						d[l - 1], d[l] = dlae2(d[l - 1], e[l - 1], d[l])
 					}
@@ -335,8 +360,7 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 				// If eigenvectors are desired, then apply saved rotations.
 				if icompz > 0 {
 					mm := l - m + 1
-					dlasr(.right, .variable, .forward, n, mm, work[m..], work[n - 1 + m..], mut
-						z[m..], ldz)
+					dsteqr_rot_rows(n, mm, m, true, mut ze, work)
 				}
 				d[l] -= p
 				e[l - 1] = g
@@ -368,4 +392,15 @@ pub fn dsteqr(compz EigenVectorsComp, n int, mut d []f64, mut e []f64, mut z []f
 		}
 	}
 	return true
+}
+
+// dsteqr_rot_rows applies the plane rotations saved in work[lo..lo+mm-1] and
+// work[n-1+lo..] to adjacent rows of the transposed eigenvector matrix ze.
+// row j of ze is eigenvector column j of the original matrix, so each rotation
+// streams two contiguous n-element rows instead of two strided columns. The C
+// kernel dispatches to AVX2+FMA at runtime with a scalar fallback.
+fn dsteqr_rot_rows(n int, mm int, lo int, forward bool, mut ze []f64, work []f64) {
+	unsafe {
+		C.vsl_lapack_dsteqr_rot_rows(n, mm, lo, if forward { 1 } else { 0 }, &work[0], mut &ze[0])
+	}
 }
