@@ -1,0 +1,74 @@
+name: CUDA LayerNorm (simulated H100)
+
+# Optional check, not a required one. It rebuilds the LayerNorm PTX from
+# cuda/kernels/layernorm.cu and runs the CUDA numerical validation tests for
+# LayerNorm on a simulated NVIDIA H100 (https://github.com/pantheongpu/pantheonsim),
+# on a runner with no GPU. A simulator does not reproduce hardware-specific
+# behavior or timing, so this complements testing on a real GPU.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "cuda/**"
+      - ".github/workflows/cuda-layernorm-sim.yml"
+  push:
+    branches: [cuda-layernorm-sim]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  layernorm-sim:
+    name: LayerNorm tests (simulated H100)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout VSL
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: vsl
+
+      # The prebuilt V release made the same day as the commit ci.yml pins:
+      # building that commit from source currently fails in V's bootstrap.
+      - name: Setup V
+        run: |
+          curl -fsSLo v_linux.zip https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip
+          echo "4d0a715a2aaf048249138f030771e550102efe4525cb259ef71e5e2c3b7cad29  v_linux.zip" | sha256sum -c -
+          unzip -q v_linux.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/v" >> "$GITHUB_PATH"
+
+      - name: Set up the simulated H100 and CUDA toolkit
+        uses: pantheongpu/pantheonsim@4a6a9e506e3beceee2a76166680a41e812589184 # v0.2.3
+        with:
+          gpu: nvidia/h100
+          cuda-toolkit: "13.0"
+
+      # vsl's #flag lines look for the toolkit under /opt/cuda.
+      - name: Point /opt/cuda at the toolkit
+        run: sudo ln -sfn /usr/local/cuda-13.0 /opt/cuda
+
+      - name: Move VSL source code to V Modules
+        run: |
+          mkdir -p ~/.vmodules
+          mv ./vsl ~/.vmodules/vsl
+
+      - name: Rebuild the LayerNorm PTX from layernorm.cu
+        run: |
+          cd ~/.vmodules/vsl
+          NVCC=/opt/cuda/bin/nvcc v run cuda/kernels/build_ptx.vsh
+
+      - name: Run the LayerNorm tests on the simulated H100
+        run: |
+          cd ~/.vmodules
+          VSL_TEST_CUDA=1 LIBRARY_PATH="$VGPU_SHIM_DIR" \
+            vgpu run --preload --gpu nvidia/h100 \
+            v -stats -d cuda test vsl/cuda/compute/numerical_validation_test.v \
+            -run-only 'test_layernorm*'
