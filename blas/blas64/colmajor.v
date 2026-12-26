@@ -83,6 +83,12 @@ pub fn cm_dgemm(trans_a Transpose, trans_b Transpose, m int, n int, k int, alpha
 	if m == 0 || n == 0 || ((alpha == 0 || k == 0) && beta == 1) {
 		return
 	}
+	// The packed AVX2+FMA kernel uses a row-major view of the column-major
+	// buffers; small problems and non-AVX2 targets keep the pure-V loops.
+	if cm_dgemm_avx2_dispatch(trans_a, trans_b, m, n, k, alpha, a, lda, b, ldb, beta, mut
+		c, ldc) {
+		return
+	}
 	// Scale C by beta
 	if beta != 1 {
 		for j in 0 .. n {
@@ -91,21 +97,20 @@ pub fn cm_dgemm(trans_a Transpose, trans_b Transpose, m int, n int, k int, alpha
 			}
 		}
 	}
+	a_trans := trans_a == .trans || trans_a == .conj_trans
+	b_trans := trans_b == .trans || trans_b == .conj_trans
 	for j in 0 .. n {
 		for l in 0 .. k {
-			mut bval := b[l + j * ldb]
-			if trans_b != .no_trans {
-				bval = b[j + l * ldb]
-			}
+			mut bval := if b_trans { b[j + l * ldb] } else { b[l + j * ldb] }
 			if bval == 0 {
 				continue
 			}
-			mut aval_idx := if trans_a == .no_trans { l * lda } else { l }
+			mut aval_idx := if a_trans { l } else { l * lda }
 			for i in 0 .. m {
-				mut aval := if trans_a == .no_trans {
-					a[i + aval_idx]
-				} else {
+				mut aval := if a_trans {
 					a[aval_idx + i * lda]
+				} else {
+					a[i + aval_idx]
 				}
 				c[i + j * ldc] += alpha * aval * bval
 			}
