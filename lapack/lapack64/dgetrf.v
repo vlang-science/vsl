@@ -58,6 +58,16 @@ pub fn dgetrf(m int, n int, mut a []f64, lda int, mut ipiv []int) bool {
 		panic(bad_len_ipiv)
 	}
 
+	if sizeof(int) == sizeof(voidptr) {
+		mut info := i32(0)
+		if unsafe {
+			C.vsl_lapack_dgetrf_rm_avx2(i32(m), i32(n), &a[0], i32(lda), voidptr(&ipiv[0]), 0, 0,
+				&info)
+		} != 0 {
+			return info == 0
+		}
+	}
+
 	// For m < n the trailing dgemm operands can reach past the row-major
 	// minimum length, so only block when the array covers the full
 	// column-major extent as well.

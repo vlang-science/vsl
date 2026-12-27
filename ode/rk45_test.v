@@ -197,3 +197,79 @@ fn test_rk45_backward_time_events_and_limits() {
 	}
 	assert false, 'expected invalid RK45 tolerances to return error'
 }
+
+fn rk45_lotka_volterra_into(_ f64, state []f64, _ []f64, mut out []f64) {
+	y0 := state[0]
+	y1 := state[1]
+	xy := y0 * y1
+	out[0] = 1.5 * y0 - xy
+	out[1] = xy - 3.0 * y1
+}
+
+fn rk45_harmonic_into(_ f64, state []f64, _ []f64, mut out []f64) {
+	out[0] = state[1]
+	out[1] = -state[0]
+}
+
+fn rk45_non_finite_into(_ f64, _ []f64, _ []f64, mut out []f64) {
+	out[0] = math.nan()
+}
+
+fn test_rk45_into_matches_solve_rk45_and_supports_dense_output_and_events() {
+	res_alloc := solve_rk45(rk45_lotka_volterra, RK45Params{
+		t_start:       0.0
+		t_end:         10.0
+		initial_state: [10.0, 5.0]
+		abs_tol:       1e-10
+		rel_tol:       1e-8
+	})!
+	res_into := solve_rk45_into(rk45_lotka_volterra_into, RK45Params{
+		t_start:       0.0
+		t_end:         10.0
+		initial_state: [10.0, 5.0]
+		abs_tol:       1e-10
+		rel_tol:       1e-8
+	})!
+	assert res_into.status == .converged
+	assert res_into.n_calls == res_alloc.n_calls
+	assert res_into.n_accepted == res_alloc.n_accepted
+	assert math.abs(res_into.state[0] - res_alloc.state[0]) < 1e-12
+	assert math.abs(res_into.state[1] - res_alloc.state[1]) < 1e-12
+
+	t_end := 4.0 * math.pi
+	samples := [math.pi * 0.5, math.pi, 2.0 * math.pi, t_end]
+	harm := solve_rk45_into(rk45_harmonic_into, RK45Params{
+		t_start:       0.0
+		t_end:         t_end
+		initial_state: [1.0, 0.0]
+		abs_tol:       1e-10
+		rel_tol:       1e-9
+		output_times:  samples
+	})!
+	assert harm.status == .converged
+	assert harm.sampled_times == samples
+	for i, time_val in harm.sampled_times {
+		assert math.abs(harm.sampled_states[i][0] - math.cos(time_val)) < 1e-7
+		assert math.abs(harm.sampled_states[i][1] + math.sin(time_val)) < 1e-7
+	}
+
+	ev := solve_rk45_into(fn (_ f64, _ []f64, _ []f64, mut out []f64) {
+		out[0] = 1.0
+	}, RK45Params{
+		t_start:        0.0
+		t_end:          1.0
+		initial_state:  [0.0]
+		initial_step:   1.0
+		event_function: rk45_event_four_tenths
+	})!
+	assert ev.status == .event_detected
+	assert math.abs(ev.t - 0.4) < 1e-14
+	assert math.abs(ev.state[0] - 0.4) < 1e-14
+
+	nf := solve_rk45_into(rk45_non_finite_into, RK45Params{
+		t_start:       0.0
+		t_end:         1.0
+		initial_state: [1.0]
+	})!
+	assert nf.status == .non_finite_function_value
+}

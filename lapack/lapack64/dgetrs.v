@@ -52,6 +52,14 @@ pub fn dgetrs(trans blas.Transpose, n int, nrhs int, mut a []f64, lda int, mut i
 	}
 
 	if trans == .no_trans {
+		if sizeof(int) == sizeof(voidptr) {
+			if unsafe {
+				C.vsl_lapack_dgetrs_rm_no_trans_avx2(i32(n), i32(nrhs), &a[0], i32(lda),
+					voidptr(&ipiv[0]), 0, &b[0], i32(ldb))
+			} != 0 {
+				return
+			}
+		}
 		// Solve A * X = B.
 		dlaswp(nrhs, mut b, ldb, 0, n - 1, mut ipiv, 1)
 		// Solve L * X = B, overwriting B with X.

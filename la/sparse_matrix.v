@@ -360,14 +360,33 @@ pub fn (a &CSRMatrix[T]) matvec_into(vector []T, mut out []T) ! {
 
 @[direct_array_access]
 fn (a &CSRMatrix[T]) matvec_into_unchecked(vector []T, mut out []T) {
-	for row in 0 .. a.m {
-		mut sum := T(0)
-		row_start := a.p[row]
-		row_end := a.p[row + 1]
-		for k in row_start .. row_end {
-			sum += a.x[k] * vector[a.j[k]]
+	m := a.m
+	if m == 0 {
+		return
+	}
+	row_ptrs := a.p
+	col_idx := a.j
+	vals := a.x
+	mut row_start := row_ptrs[0]
+	for row in 0 .. m {
+		row_end := row_ptrs[row + 1]
+		mut sum0 := T(0)
+		mut sum1 := T(0)
+		mut sum2 := T(0)
+		mut sum3 := T(0)
+		mut k := row_start
+		for ; k + 4 <= row_end; k += 4 {
+			sum0 += vals[k] * vector[col_idx[k]]
+			sum1 += vals[k + 1] * vector[col_idx[k + 1]]
+			sum2 += vals[k + 2] * vector[col_idx[k + 2]]
+			sum3 += vals[k + 3] * vector[col_idx[k + 3]]
+		}
+		mut sum := (sum0 + sum1) + (sum2 + sum3)
+		for ; k < row_end; k++ {
+			sum += vals[k] * vector[col_idx[k]]
 		}
 		out[row] = sum
+		row_start = row_end
 	}
 }
 

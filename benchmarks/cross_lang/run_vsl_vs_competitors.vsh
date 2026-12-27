@@ -303,8 +303,10 @@ fn main() {
 		'|--------|-------------|----------------|-------------|',
 	]
 	ode_d := by_case['ode:lotka_rk45']['vsl']
+	ode_di := by_case['ode:lotka_rk45_into']['vsl']
 	ode_23 := by_case['ode:lotka_rk23']['vsl']
 	ode_g := by_case['ode:lotka_rkf45']['gsl']
+	lines << '| VSL `solve_rk45_into` (DOPRI5, zero-alloc RHS) | `${num_field(ode_di, 'median_ms'):.4f} ms` | `${int_field(ode_di, 'n_calls')}` | `(${num_field(ode_di, 'y0'):.6f}, ${num_field(ode_di, 'y1'):.6f})` |'
 	lines << '| VSL `solve_rk45` (DOPRI5) | `${num_field(ode_d, 'median_ms'):.4f} ms` | `${int_field(ode_d, 'n_calls')}` | `(${num_field(ode_d, 'y0'):.6f}, ${num_field(ode_d, 'y1'):.6f})` |'
 	lines << '| VSL `solve_rk23` (BS23) | `${num_field(ode_23, 'median_ms'):.4f} ms` | `${int_field(ode_23, 'n_calls')}` | `(${num_field(ode_23, 'y0'):.6f}, ${num_field(ode_23, 'y1'):.6f})` |'
 	lines << '| GSL `rkf45` | `${num_field(ode_g, 'median_ms'):.4f} ms` | `${int_field(ode_g, 'n_calls')}` | `(${num_field(ode_g, 'y0'):.6f}, ${num_field(ode_g, 'y1'):.6f})` |'

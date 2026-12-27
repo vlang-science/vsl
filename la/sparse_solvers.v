@@ -34,6 +34,22 @@ pub fn (a &CSRMatrix[f64]) preconditioned_conjugate_gradient(b []f64, tolerance 
 	return conjugate_gradient_impl(a, b, tolerance, max_iterations, diagonal)
 }
 
+@[inline]
+fn sparse_is_finite(value f64) bool {
+	return (math.f64_bits(value) & u64(0x7ff0_0000_0000_0000)) != u64(0x7ff0_0000_0000_0000)
+}
+
+@[direct_array_access]
+fn all_finite_f64(values []f64) bool {
+	for i in 0 .. values.len {
+		if !sparse_is_finite(values[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+@[direct_array_access]
 fn conjugate_gradient_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, diagonal []f64) !CGResult {
 	if a.m != a.n {
 		return error('conjugate_gradient requires a square matrix, got ${a.m}x${a.n}')
@@ -41,37 +57,32 @@ fn conjugate_gradient_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterat
 	if b.len != a.n {
 		return error('conjugate_gradient right-hand side length ${b.len} does not match matrix size ${a.n}')
 	}
-	if !math.is_finite(tolerance) || tolerance <= 0.0 {
+	if !sparse_is_finite(tolerance) || tolerance <= 0.0 {
 		return error('conjugate_gradient tolerance must be finite and positive')
 	}
 	if max_iterations <= 0 {
 		return error('conjugate_gradient maximum iterations must be positive')
 	}
-	for value in b {
-		if !math.is_finite(value) {
-			return error('conjugate_gradient right-hand side must contain only finite values')
-		}
+	if !all_finite_f64(b) {
+		return error('conjugate_gradient right-hand side must contain only finite values')
 	}
-	for value in a.x {
-		if !math.is_finite(value) {
-			return error('conjugate_gradient matrix values must be finite')
-		}
+	if !all_finite_f64(a.x) {
+		return error('conjugate_gradient matrix values must be finite')
 	}
 
-	mut x := []f64{len: a.n}
+	n := a.n
+	unpreconditioned := diagonal.len == 0
+	mut x := []f64{len: n}
 	mut r := b.clone()
-	mut z := []f64{len: a.n}
-	apply_cg_preconditioner_into(r, diagonal, mut z)
-	mut p := z.clone()
-	mut ap := []f64{len: a.n}
-	mut actual_residual := []f64{len: a.n}
+	mut ap := []f64{len: n}
+
 	residual_squared := sparse_dot_fast(r, r)
-	if !math.is_finite(residual_squared) {
+	if !sparse_is_finite(residual_squared) {
 		return error('conjugate_gradient residual norm overflowed')
 	}
 	norm_b := math.sqrt(residual_squared)
 	target := tolerance * norm_b
-	if !math.is_finite(target) {
+	if !sparse_is_finite(target) {
 		return error('conjugate_gradient residual tolerance overflowed')
 	}
 	mut residual_norm := norm_b
@@ -83,35 +94,42 @@ fn conjugate_gradient_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterat
 			converged:     true
 		}
 	}
-	mut rho := sparse_dot_fast(r, z)
-	if !math.is_finite(rho) || rho <= 0.0 {
+
+	mut inv_diag := if unpreconditioned { []f64{} } else { []f64{len: n} }
+	mut z := if unpreconditioned { []f64{} } else { []f64{len: n} }
+	mut rho := residual_squared
+	if !unpreconditioned {
+		for i in 0 .. n {
+			inv_diag[i] = 1.0 / diagonal[i]
+		}
+		rho = cg_apply_precond_dot(n, r, inv_diag, mut z)
+	}
+	mut p := if unpreconditioned { r.clone() } else { z.clone() }
+	if !sparse_is_finite(rho) || rho <= 0.0 {
 		return error('conjugate_gradient preconditioned residual product is non-positive or non-finite')
 	}
 
 	for iteration in 0 .. max_iterations {
-		a.matvec_into(p, mut ap)!
-		curvature := sparse_dot_fast(p, ap)
-		if !math.is_finite(curvature) {
+		curvature := csr_matvec_dot(a, p, mut ap)
+		if !sparse_is_finite(curvature) {
 			return error('conjugate_gradient encountered non-finite curvature')
 		}
 		if curvature <= 0.0 {
 			return error('conjugate_gradient encountered non-positive curvature; matrix may not be positive definite')
 		}
 		alpha := rho / curvature
-		if !math.is_finite(alpha) {
+		if !sparse_is_finite(alpha) {
 			return error('conjugate_gradient step size is non-finite')
 		}
-		cg_update_xr(a.n, alpha, p, ap, mut x, mut r)
-		next_residual_squared := sparse_dot_fast(r, r)
-		if !math.is_finite(next_residual_squared) || next_residual_squared < 0.0 {
+		next_residual_squared := cg_update_xr_norm2(n, alpha, p, ap, mut x, mut r)
+		if !sparse_is_finite(next_residual_squared) || next_residual_squared < 0.0 {
 			return error('conjugate_gradient residual norm became non-finite')
 		}
 		residual_norm = math.sqrt(next_residual_squared)
 		if residual_norm <= target {
-			a.matvec_into(x, mut ap)!
-			cg_compute_residual(a.n, b, ap, mut actual_residual)
-			actual_residual_squared := sparse_dot_fast(actual_residual, actual_residual)
-			if !math.is_finite(actual_residual_squared) || actual_residual_squared < 0.0 {
+			a.matvec_into_unchecked(x, mut ap)
+			actual_residual_squared := cg_true_residual_norm2(n, b, ap)
+			if !sparse_is_finite(actual_residual_squared) || actual_residual_squared < 0.0 {
 				return error('conjugate_gradient true residual norm became non-finite')
 			}
 			residual_norm = math.sqrt(actual_residual_squared)
@@ -123,33 +141,41 @@ fn conjugate_gradient_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterat
 					converged:     true
 				}
 			}
-			for i in 0 .. a.n {
-				r[i] = actual_residual[i]
-			}
-			apply_cg_preconditioner_into(r, diagonal, mut z)
-			rho = sparse_dot_fast(r, z)
-			if !math.is_finite(rho) || rho <= 0.0 {
-				return error('conjugate_gradient preconditioned residual product is non-positive or non-finite')
-			}
-			for i in 0 .. a.n {
-				p[i] = z[i]
+			cg_compute_residual(n, b, ap, mut r)
+			if unpreconditioned {
+				rho = actual_residual_squared
+				for i in 0 .. n {
+					p[i] = r[i]
+				}
+			} else {
+				rho = cg_apply_precond_dot(n, r, inv_diag, mut z)
+				if !sparse_is_finite(rho) || rho <= 0.0 {
+					return error('conjugate_gradient preconditioned residual product is non-positive or non-finite')
+				}
+				for i in 0 .. n {
+					p[i] = z[i]
+				}
 			}
 			continue
 		}
-		apply_cg_preconditioner_into(r, diagonal, mut z)
-		next_rho := sparse_dot_fast(r, z)
-		if !math.is_finite(next_rho) || next_rho <= 0.0 {
-			return error('conjugate_gradient preconditioned residual product is non-positive or non-finite')
+		if unpreconditioned {
+			beta := next_residual_squared / rho
+			cg_update_direction(n, beta, r, mut p)
+			rho = next_residual_squared
+		} else {
+			next_rho := cg_apply_precond_dot(n, r, inv_diag, mut z)
+			if !sparse_is_finite(next_rho) || next_rho <= 0.0 {
+				return error('conjugate_gradient preconditioned residual product is non-positive or non-finite')
+			}
+			beta := next_rho / rho
+			cg_update_direction(n, beta, z, mut p)
+			rho = next_rho
 		}
-		beta := next_rho / rho
-		cg_update_direction(a.n, beta, z, mut p)
-		rho = next_rho
 	}
 
-	a.matvec_into(x, mut ap)!
-	cg_compute_residual(a.n, b, ap, mut actual_residual)
-	actual_residual_squared := sparse_dot_fast(actual_residual, actual_residual)
-	if !math.is_finite(actual_residual_squared) || actual_residual_squared < 0.0 {
+	a.matvec_into_unchecked(x, mut ap)
+	actual_residual_squared := cg_true_residual_norm2(n, b, ap)
+	if !sparse_is_finite(actual_residual_squared) || actual_residual_squared < 0.0 {
 		return error('conjugate_gradient true residual norm became non-finite')
 	}
 	actual_residual_norm := math.sqrt(actual_residual_squared)
@@ -162,27 +188,150 @@ fn conjugate_gradient_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterat
 }
 
 @[direct_array_access]
+fn csr_matvec_dot(a &CSRMatrix[f64], p []f64, mut ap []f64) f64 {
+	m := a.m
+	if m == 0 {
+		return 0.0
+	}
+	if a.j.len > 0 && a.x.len > 0 && sizeof(int) == sizeof(voidptr) {
+		mut curv := 0.0
+		if unsafe {
+			C.vsl_la_cg_csr_matvec_dot_avx2(i32(m), voidptr(&a.p[0]), voidptr(&a.j[0]), &a.x[0],
+				&p[0], &ap[0], &curv)
+		} != 0 {
+			return curv
+		}
+	}
+	row_ptrs := a.p
+	col_idx := a.j
+	vals := a.x
+	mut curvature := 0.0
+	mut row_start := row_ptrs[0]
+	for row in 0 .. m {
+		row_end := row_ptrs[row + 1]
+		mut sum0 := 0.0
+		mut sum1 := 0.0
+		mut sum2 := 0.0
+		mut sum3 := 0.0
+		mut k := row_start
+		for ; k + 4 <= row_end; k += 4 {
+			sum0 += vals[k] * p[col_idx[k]]
+			sum1 += vals[k + 1] * p[col_idx[k + 1]]
+			sum2 += vals[k + 2] * p[col_idx[k + 2]]
+			sum3 += vals[k + 3] * p[col_idx[k + 3]]
+		}
+		mut sum := (sum0 + sum1) + (sum2 + sum3)
+		for ; k < row_end; k++ {
+			sum += vals[k] * p[col_idx[k]]
+		}
+		ap[row] = sum
+		curvature += p[row] * sum
+		row_start = row_end
+	}
+	return curvature
+}
+
+@[direct_array_access]
 fn sparse_dot_fast(u []f64, v []f64) f64 {
-	mut sum := 0.0
-	for i in 0 .. u.len {
+	n := u.len
+	if n >= 8 {
+		mut out := 0.0
+		if unsafe { C.vsl_la_cg_dot_avx2(i32(n), &u[0], &v[0], &out) } != 0 {
+			return out
+		}
+	}
+	mut sum0 := 0.0
+	mut sum1 := 0.0
+	mut sum2 := 0.0
+	mut sum3 := 0.0
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		sum0 += u[i] * v[i]
+		sum1 += u[i + 1] * v[i + 1]
+		sum2 += u[i + 2] * v[i + 2]
+		sum3 += u[i + 3] * v[i + 3]
+	}
+	mut sum := (sum0 + sum1) + (sum2 + sum3)
+	for ; i < n; i++ {
 		sum += u[i] * v[i]
 	}
 	return sum
 }
 
 @[direct_array_access]
-fn cg_update_xr(n int, alpha f64, p []f64, ap []f64, mut x []f64, mut r []f64) {
+fn cg_update_xr_norm2(n int, alpha f64, p []f64, ap []f64, mut x []f64, mut r []f64) f64 {
+	if n >= 8 {
+		mut out := 0.0
+		if unsafe {
+			C.vsl_la_cg_update_xr_norm2_avx2(i32(n), alpha, &p[0], &ap[0], &x[0], &r[0], &out)
+		} != 0 {
+			return out
+		}
+	}
+	mut r_sq := 0.0
 	for i in 0 .. n {
 		x[i] += alpha * p[i]
-		r[i] -= alpha * ap[i]
+		ri := r[i] - alpha * ap[i]
+		r[i] = ri
+		r_sq += ri * ri
 	}
+	return r_sq
 }
 
 @[direct_array_access]
 fn cg_update_direction(n int, beta f64, z []f64, mut p []f64) {
+	if n >= 8 {
+		if unsafe { C.vsl_la_cg_update_direction_avx2(i32(n), beta, &z[0], &p[0]) } != 0 {
+			return
+		}
+	}
 	for i in 0 .. n {
 		p[i] = z[i] + beta * p[i]
 	}
+}
+
+@[direct_array_access]
+fn cg_apply_precond_dot(n int, r []f64, inv_diag []f64, mut z []f64) f64 {
+	if n >= 8 {
+		mut out := 0.0
+		if unsafe {
+			C.vsl_la_cg_apply_precond_dot_avx2(i32(n), &r[0], &inv_diag[0], &z[0], &out)
+		} != 0 {
+			return out
+		}
+	}
+	mut sum := 0.0
+	for i in 0 .. n {
+		zi := r[i] * inv_diag[i]
+		z[i] = zi
+		sum += r[i] * zi
+	}
+	return sum
+}
+
+@[direct_array_access]
+fn cg_true_residual_norm2(n int, b []f64, ax []f64) f64 {
+	mut sum0 := 0.0
+	mut sum1 := 0.0
+	mut sum2 := 0.0
+	mut sum3 := 0.0
+	mut i := 0
+	for ; i + 4 <= n; i += 4 {
+		d0 := b[i] - ax[i]
+		d1 := b[i + 1] - ax[i + 1]
+		d2 := b[i + 2] - ax[i + 2]
+		d3 := b[i + 3] - ax[i + 3]
+		sum0 += d0 * d0
+		sum1 += d1 * d1
+		sum2 += d2 * d2
+		sum3 += d3 * d3
+	}
+	mut sum := (sum0 + sum1) + (sum2 + sum3)
+	for ; i < n; i++ {
+		d := b[i] - ax[i]
+		sum += d * d
+	}
+	return sum
 }
 
 @[direct_array_access]
@@ -211,19 +360,6 @@ fn jacobi_preconditioner(a &CSRMatrix[f64]) ![]f64 {
 		}
 	}
 	return diagonal
-}
-
-@[direct_array_access]
-fn apply_cg_preconditioner_into(residual []f64, diagonal []f64, mut out []f64) {
-	if diagonal.len == 0 {
-		for i in 0 .. residual.len {
-			out[i] = residual[i]
-		}
-		return
-	}
-	for i in 0 .. residual.len {
-		out[i] = residual[i] / diagonal[i]
-	}
 }
 
 // gmres solves a square CSR system with restarted, unpreconditioned GMRES.

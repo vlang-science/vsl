@@ -29,30 +29,31 @@ Pinned single-core execution (`taskset -c 0`, `OPENBLAS_NUM_THREADS=1`,
 
 | Size | VSL `dgesv` (ms) | NumPy `linalg.solve` (ms) | GSL `LU_decomp+solve` (ms) |
 |------|------------------|---------------------------|----------------------------|
-| `128x128` | `0.190 ms` | `0.076 ms` | `0.214 ms` |
-| `256x256` | `0.900 ms` | `0.409 ms` | `1.766 ms` |
-| `512x512` | `4.850 ms` | `2.802 ms` | `15.004 ms` |
+| `128x128` | `0.049 ms` | `0.076 ms` | `0.239 ms` |
+| `256x256` | `0.296 ms` | `0.409 ms` | `1.232 ms` |
+| `512x512` | `1.963 ms` | `2.802 ms` | `12.171 ms` |
 
 ## 3. Sparse 2D Laplacian (`CSR SpMV` & `CG`, `f64`)
 
 | Operation | N | VSL (ms) | GSL (ms) | Notes |
 |-----------|---|----------|----------|-------|
-| `CSR SpMV` | `10000` | `0.0219 ms` | `0.0306 ms` | nnz=49600 |
-| `CG (tol=1e-8)` | `10000` | `9.630 ms` | `8.910 ms` | VSL iters=187, GSL iters=187 |
-| `CSR SpMV` | `100000` | `0.2165 ms` | `0.2879 ms` | nnz=498600 |
-| `CG (tol=1e-8)` | `100000` | `401.012 ms` | `360.854 ms` | VSL iters=752, GSL iters=752 |
+| `CSR SpMV` | `10000` | `0.0217 ms` | `0.0300 ms` | nnz=49600 |
+| `CG (tol=1e-8)` | `10000` | `5.319 ms` | `8.929 ms` | VSL iters=187, GSL iters=187 |
+| `CSR SpMV` | `100000` | `0.1765 ms` | `0.2779 ms` | nnz=498600 |
+| `CG (tol=1e-8)` | `100000` | `184.706 ms` | `363.146 ms` | VSL iters=752, GSL iters=752 |
 
 ## 4. Adaptive ODE Integration (Lotka-Volterra, `t in [0, 10]`, `rtol=1e-8`, `atol=1e-10`)
 
 | Solver | Median (ms) | Function Calls | Final State |
 |--------|-------------|----------------|-------------|
-| VSL `solve_rk45` (DOPRI5) | `0.0841 ms` | `2186` | `(0.287213, 0.449777)` |
-| VSL `solve_rk23` (BS23) | `1.3227 ms` | `23508` | `(0.287213, 0.449778)` |
-| GSL `rkf45` | `0.0336 ms` | `2497` | `(0.287213, 0.449777)` |
+| VSL `solve_rk45_into` (DOPRI5, zero-alloc RHS) | `0.0261 ms` | `2186` | `(0.287213, 0.449777)` |
+| VSL `solve_rk45` (DOPRI5) | `0.0670 ms` | `2186` | `(0.287213, 0.449777)` |
+| VSL `solve_rk23` (BS23) | `1.1893 ms` | `23508` | `(0.287213, 0.449778)` |
+| GSL `rkf45` | `0.0339 ms` | `2497` | `(0.287213, 0.449777)` |
 
 ## 5. Vectorized Math (`float64`, `N = 1,048,576`)
 
 | Function | VSL AVX2 (ms / ns/elem) | NumPy (ms / ns/elem) | GSL `gsl_sf_*` (ms / ns/elem) |
 |----------|-------------------------|----------------------|-------------------------------|
-| `exp` | `1.397 ms` (1.33) | `3.391 ms` (3.23) | `5.986 ms` (5.71) |
-| `log` | `1.565 ms` (1.49) | `2.819 ms` (2.69) | `5.718 ms` (5.45) |
+| `exp` | `1.421 ms` (1.36) | `3.391 ms` (3.23) | `6.072 ms` (5.79) |
+| `log` | `1.595 ms` (1.52) | `2.819 ms` (2.69) | `5.776 ms` (5.51) |

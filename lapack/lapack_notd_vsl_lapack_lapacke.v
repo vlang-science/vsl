@@ -65,6 +65,10 @@ pub fn dgesv(n int, nrhs int, mut a []f64, lda int, mut ipiv []int, mut b []f64,
 		panic('lapack: insufficient length of b')
 	}
 	// Solve directly in row-major to avoid extra conversions
+	handled, info := lapack64.dgesv_rm_avx2(n, nrhs, mut a, lda, mut ipiv, true, mut b, ldb)
+	if handled {
+		return info
+	}
 	return row_major_dgesv(n, nrhs, mut a, lda, mut ipiv, mut b, ldb)
 }
 

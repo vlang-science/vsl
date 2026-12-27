@@ -1327,3 +1327,54 @@ fn test_large_vectors() {
 		assert float64.tolerance(y_copy[i], expected_val, test_tol), 'Large vector DAXPY failed at index ${i}: expected ${expected_val}, got ${y_copy[i]}'
 	}
 }
+
+fn test_sgemm_mt_pool_parity_across_transposes_and_shapes() {
+	prev_vjobs := os.getenv_opt('VJOBS')
+	defer {
+		if val := prev_vjobs {
+			os.setenv('VJOBS', val, true)
+		} else {
+			os.unsetenv('VJOBS')
+		}
+	}
+	// Dimensions > 130 so m*n*k > 4M triggers the persistent MT SGEMM pool,
+	// with non-multiples of MR=6, NR=16, KC=256 to exercise all edge paths.
+	m := 131
+	n := 137
+	k := 259
+	modes := [
+		[Transpose.no_trans, Transpose.no_trans],
+		[Transpose.trans, Transpose.trans],
+	]
+	for pair in modes {
+		ta := pair[0]
+		tb := pair[1]
+		a_len := if ta == .trans { k * m } else { m * k }
+		b_len := if tb == .trans { n * k } else { k * n }
+		lda := if ta == .trans { m } else { k }
+		ldb := if tb == .trans { k } else { n }
+		mut a := []f32{len: a_len}
+		mut b := []f32{len: b_len}
+		mut c1 := []f32{len: m * n}
+		mut c2 := []f32{len: m * n}
+		for i in 0 .. a_len {
+			a[i] = f32(((i * 17) % 29) - 14) * 0.05
+		}
+		for i in 0 .. b_len {
+			b[i] = f32(((i * 13) % 23) - 11) * 0.05
+		}
+		for i in 0 .. m * n {
+			v := f32(((i * 7) % 19) - 9) * 0.1
+			c1[i] = v
+			c2[i] = v
+		}
+		os.setenv('VJOBS', '1', true)
+		sgemm(ta, tb, m, n, k, f32(1.25), a, lda, b, ldb, f32(0.5), mut c1, n)
+		os.setenv('VJOBS', '2', true)
+		sgemm(ta, tb, m, n, k, f32(1.25), a, lda, b, ldb, f32(0.5), mut c2, n)
+		for i in 0 .. m * n {
+			diff := math.abs(f64(c1[i]) - f64(c2[i]))
+			assert diff < 1e-4, 'SGEMM MT mismatch at ${i} for (${ta}, ${tb}): ${c1[i]} vs ${c2[i]}'
+		}
+	}
+}

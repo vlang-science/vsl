@@ -15,34 +15,33 @@ dispatch), `NumPy 2.5.5`, and `GSL 2.9`:
 | `dgemm` (`f64`) | `256x256` | `0.542 ms` (61.96 GF) | `0.495 ms` (67.80) | `4.418 ms` (7.59) |
 | `dgemm` (`f64`) | `512x512` | `3.991 ms` (67.26 GF) | `4.035 ms` (66.53) | `36.014 ms` (7.45) |
 | `dgemm` (`f64`) | `1024x1024` | `31.852 ms` (67.42 GF) | `33.243 ms` (64.60) | `293.288 ms` (7.32) |
-> **BLAS provenance (#862, #864):** this table was re-measured end-to-end
-> with the official NumPy wheel (OpenBLAS 0.3.34, one thread). The
-> previously published NumPy column used the distro reference BLAS
-> (~7 GFLOP/s) and is retired. With a tuned BLAS, NumPy **beats** VSL
-> `dgesv` below (0.076 vs 0.190 ms at 128) — the old table hid that.
+> **BLAS provenance (#862, #864):** the NumPy column uses the official
+> NumPy wheel (OpenBLAS 0.3.34, one thread). The previously published
+> NumPy column used distro reference BLAS (~7 GFLOP/s) and is retired.
 > GEMM harness with raw data: [`benchmarks/vs011/`](vs011/README.md).
 
-| `dgesv` (`f64`) | `128x128` | `0.190 ms` | `0.076 ms` | `0.214 ms` |
-| `dgesv` (`f64`) | `256x256` | `0.900 ms` | `0.409 ms` | `1.766 ms` |
-| `dgesv` (`f64`) | `512x512` | `4.850 ms` | `2.802 ms` | `15.004 ms` |
-| `CSR SpMV` | `10,000` | `0.0219 ms` | — | `0.0306 ms` |
-| `CSR SpMV` | `100,000` | `0.2165 ms` | — | `0.2879 ms` |
-| `CG (tol=1e-8)` | `10,000` | `9.630 ms` (187 iters) | — | `8.910 ms` (187 iters) |
-| `CG (tol=1e-8)` | `100,000` | `401.012 ms` (752 iters) | — | `360.854 ms` (752 iters) |
-| `solve_rk45` | Lotka-Volterra | `0.0841 ms` (2186 calls) | — | `0.0336 ms` (`rkf45`) |
-| `exp` (`f64`) | `1,048,576` | `1.397 ms` (1.33 ns) | `3.391 ms` (3.23) | `5.986 ms` (5.71) |
-| `log` (`f64`) | `1,048,576` | `1.565 ms` (1.49 ns) | `2.819 ms` (2.69) | `5.718 ms` (5.45) |
+| `dgesv` (`f64`) | `128x128` | `0.049 ms` | `0.076 ms` | `0.239 ms` |
+| `dgesv` (`f64`) | `256x256` | `0.296 ms` | `0.409 ms` | `1.232 ms` |
+| `dgesv` (`f64`) | `512x512` | `1.963 ms` | `2.802 ms` | `12.171 ms` |
+| `CSR SpMV` | `10,000` | `0.0217 ms` | - | `0.0300 ms` |
+| `CSR SpMV` | `100,000` | `0.1765 ms` | - | `0.2779 ms` |
+| `CG (tol=1e-8)` | `10,000` | `5.319 ms` (187 iters) | - | `8.929 ms` (187 iters) |
+| `CG (tol=1e-8)` | `100,000` | `184.706 ms` (752 iters) | - | `363.146 ms` (752 iters) |
+| `solve_rk45_into` | Lotka-Volterra | `0.0261 ms` (2186 calls) | - | `0.0339 ms` (`rkf45`) |
+| `solve_rk45` | Lotka-Volterra | `0.0670 ms` (2186 calls) | - | `0.0339 ms` (`rkf45`) |
+| `exp` (`f64`) | `1,048,576` | `1.421 ms` (1.36 ns) | `3.391 ms` (3.23) | `6.072 ms` (5.79) |
+| `log` (`f64`) | `1,048,576` | `1.595 ms` (1.52 ns) | `2.819 ms` (2.69) | `5.776 ms` (5.51) |
 
 ## 2. Portable AVX2+FMA `sgemm_f32` (`512x512`, `benchmarks/vs_scipy/README.md`)
 
-Measured on AMD Ryzen 9 5900X, V `0.5.2` (`b3a25fb`), GCC `16.2.1 20260810`, portable
+Measured on AMD Ryzen 9 5900X, V `0.5.3` (`65b0966`), GCC `16.2.1`, portable
 `-no-parallel -cc gcc -prod` (3 warmups, 31 iterations, median-of-medians):
 
 | Backend | Threads | `512x512` Median | Checksum |
 |---|---:|---:|---:|
-| VSL `AVX2+FMA packed` | `1` (`VJOBS=1`) | `1.964 ms` | `32878720.566315` |
+| VSL `AVX2+FMA packed` | `1` (`VJOBS=1`) | `1.949 ms` | `32878720.566315` |
 | SciPy `1.18.1` (`OpenBLAS`) | `1` (`OPENBLAS=1`) | `1.905 ms` | `32878720.585869` |
-| VSL `AVX2+FMA packed` | `2` (`VJOBS=2`) | `1.609 ms` (best `1.397`) | `32878720.566315` |
+| VSL `AVX2+FMA packed` | `2` (`VJOBS=2`) | `1.005 ms` (best `0.999`) | `32878720.566315` |
 | SciPy `1.18.1` (`OpenBLAS`) | `2` (`OPENBLAS=2`) | `0.987 ms` | `32878720.601921` |
 
 ## 3. Sparse Krylov & Preconditioners (`128`-row Tridiagonal, `benchmarks/README.md`)

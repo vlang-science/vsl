@@ -476,17 +476,19 @@ fn adjusted_step_size(step_size f64, error_norm f64, accepted bool, max_step f64
 	return next
 }
 
+@[direct_array_access; inline]
 fn finite_state(state []f64) bool {
-	for value in state {
-		if !finite_value(value) {
+	for i in 0 .. state.len {
+		if !finite_value(state[i]) {
 			return false
 		}
 	}
 	return true
 }
 
+@[inline]
 fn finite_value(value f64) bool {
-	return !math.is_nan(value) && !math.is_inf(value, 0)
+	return (math.f64_bits(value) & u64(0x7ff0_0000_0000_0000)) != u64(0x7ff0_0000_0000_0000)
 }
 
 fn rk23_result(t f64, state []f64, error_norm f64, evaluation EvaluationState, n_steps int, n_accepted int, n_rejected int, status RK23Status) RK23Result {

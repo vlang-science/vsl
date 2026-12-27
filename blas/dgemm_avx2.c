@@ -21,6 +21,19 @@
 
 #if defined(VSL_DGEMM_HAS_AVX2_FMA)
 
+static int vsl_dgemm_cpu_checked = 0;
+static int vsl_dgemm_cpu_has_avx2_fma = 0;
+
+static inline int vsl_dgemm_avx2_fma_supported(void) {
+	if (!vsl_dgemm_cpu_checked) {
+		vsl_dgemm_cpu_checked = 1;
+		__builtin_cpu_init();
+		vsl_dgemm_cpu_has_avx2_fma = __builtin_cpu_supports("avx2")
+			&& __builtin_cpu_supports("fma");
+	}
+	return vsl_dgemm_cpu_has_avx2_fma;
+}
+
 typedef struct {
 	void *raw_ptr;
 	double *aligned_ptr;
@@ -625,8 +638,7 @@ void vsl_blas_dgemm_avx2(int a_trans, int b_trans, int m, int n, int k, double a
 		return;
 	}
 #if defined(VSL_DGEMM_HAS_AVX2_FMA)
-	__builtin_cpu_init();
-	if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) {
+	if (vsl_dgemm_avx2_fma_supported()) {
 		size_t m_cap = (size_t)(m < VSL_DGEMM_MC ? m : VSL_DGEMM_MC);
 		size_t n_cap = (size_t)(n < VSL_DGEMM_NC ? n : VSL_DGEMM_NC);
 		size_t k_cap = (size_t)(k < VSL_DGEMM_KC ? k : VSL_DGEMM_KC);
@@ -666,8 +678,7 @@ void *vsl_blas_dgemm_avx2_pack_b_shared(int b_trans, int n, int k, const double 
 	if (n <= 0 || k <= 0) {
 		return NULL;
 	}
-	__builtin_cpu_init();
-	if (!(__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma"))) {
+	if (!vsl_dgemm_avx2_fma_supported()) {
 		return NULL;
 	}
 	void *raw = vsl_dgemm_alloc_raw(vsl_dgemm_packed_b_doubles(n, k));
@@ -703,8 +714,7 @@ void vsl_blas_dgemm_avx2_shared_b(int a_trans, int b_trans, int m, int n, int k,
 		return;
 	}
 #if defined(VSL_DGEMM_HAS_AVX2_FMA)
-	__builtin_cpu_init();
-	if (b_packed != NULL && __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) {
+	if (b_packed != NULL && vsl_dgemm_avx2_fma_supported()) {
 		size_t m_cap = (size_t)(m < VSL_DGEMM_MC ? m : VSL_DGEMM_MC);
 		size_t k_cap = (size_t)(k < VSL_DGEMM_KC ? k : VSL_DGEMM_KC);
 		size_t m_ceil = ((m_cap + VSL_DGEMM_MR - 1u) / VSL_DGEMM_MR) * VSL_DGEMM_MR;

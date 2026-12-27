@@ -141,3 +141,14 @@ measured the following median-of-medians:
 | SciPy `1.18.1` (`scipy-openblas 0.3.31.dev`) | 1 (`OPENBLAS_NUM_THREADS=1`) | 1.905 ms | `32878720.585869` |
 | VSL `AVX2+FMA packed` (portable `-prod`) | 2 (`VJOBS=2`) | 1.609 ms (best 1.397 ms) | `32878720.566315` |
 | SciPy `1.18.1` (`scipy-openblas 0.3.31.dev`) | 2 (`OPENBLAS_NUM_THREADS=2`) | 0.987 ms | `32878720.601921` |
+
+### Persistent worker pool and parallel shared-B packing follow-up (2026-12-27)
+
+With V `0.5.3` (`65b0966`), GCC `16.2.1`, portable `-no-parallel -cc gcc -prod`,
+and `MemoryMax=1500M`, `CPUQuota=150%`, three separate process runs (3 warmups,
+31 iterations) of `./vsl/benchmarks/vs_scipy/sgemm_f32_bench.v` measured:
+
+| Backend | Threads | 512x512 median | Full sum checksum |
+|---|---:|---:|---:|
+| VSL `AVX2+FMA packed` (portable `-prod`, L2 JR-blocked) | 1 (`VJOBS=1`) | 1.949 ms | `32878720.566315` |
+| VSL `AVX2+FMA packed` (portable `-prod`, persistent pool + shared B) | 2 (`VJOBS=2`) | 1.005 ms (best 0.999 ms) | `32878720.566315` |

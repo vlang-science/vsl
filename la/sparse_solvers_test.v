@@ -343,3 +343,46 @@ fn test_csr_preconditioned_gmres_accepts_negative_diagonal_and_rejects_zero_or_m
 		assert false, 'expected a zero diagonal to be rejected'
 	}
 }
+
+fn test_csr_cg_and_pcg_large_non_multiple_of_8_laplacian() {
+	// Exercises the fused AVX2+FMA CSR CG/PCG kernels including tail elements.
+	rows := 11
+	cols := 7
+	n := rows * cols // 77 (non-multiple of 4 and 8)
+	mut entries := Triplet.new[f64](n, n, 5 * n)
+	for r in 0 .. rows {
+		for c in 0 .. cols {
+			idx := r * cols + c
+			if r > 0 {
+				entries.put(idx, idx - cols, -1.0)!
+			}
+			if c > 0 {
+				entries.put(idx, idx - 1, -1.0)!
+			}
+			entries.put(idx, idx, 4.0 + f64(idx % 5) * 0.5)!
+			if c + 1 < cols {
+				entries.put(idx, idx + 1, -1.0)!
+			}
+			if r + 1 < rows {
+				entries.put(idx, idx + cols, -1.0)!
+			}
+		}
+	}
+	mat := entries.to_csr()!
+	mut b := []f64{len: n}
+	mut b_sq := 0.0
+	for i in 0 .. n {
+		b[i] = f64((i % 9) + 1) * 0.25
+		b_sq += b[i] * b[i]
+	}
+	tol := 1e-11
+	target := tol * math.sqrt(b_sq)
+
+	cg_res := mat.conjugate_gradient(b, tol, 500)!
+	assert cg_res.converged
+	assert cg_res.residual_norm <= target
+	pcg_res := mat.preconditioned_conjugate_gradient(b, tol, 500)!
+	assert pcg_res.converged
+	assert pcg_res.residual_norm <= target
+	assert vector_norm_diff(cg_res.x, pcg_res.x) < 1e-9
+}

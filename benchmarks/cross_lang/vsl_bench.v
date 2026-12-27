@@ -182,6 +182,15 @@ fn lotka_volterra(_ f64, y []f64, _ []f64) []f64 {
 	return [1.5 * y[0] - y[0] * y[1], y[0] * y[1] - 3.0 * y[1]]
 }
 
+@[direct_array_access]
+fn lotka_volterra_into(_ f64, y []f64, _ []f64, mut out []f64) {
+	y0 := y[0]
+	y1 := y[1]
+	xy := y0 * y1
+	out[0] = 1.5 * y0 - xy
+	out[1] = xy - 3.0 * y1
+}
+
 fn bench_ode() {
 	reps := 100
 	warmups := 5
@@ -209,6 +218,30 @@ fn bench_ode() {
 		samples45 << now_ms() - t0
 	}
 	emit_json('ode', 'lotka_rk45', 2, median_ms(samples45), ',"n_calls":${res45.n_calls},"n_accepted":${res45.n_accepted},"n_rejected":${res45.n_rejected},"y0":${res45.state[0]:.9f},"y1":${res45.state[1]:.9f}')
+
+	for _ in 0 .. warmups {
+		_ = ode.solve_rk45_into(lotka_volterra_into, ode.RK45Params{
+			t_start:       0.0
+			t_end:         10.0
+			initial_state: [10.0, 5.0]
+			abs_tol:       1e-10
+			rel_tol:       1e-8
+		}) or { panic(err) }
+	}
+	mut samples45_into := []f64{cap: reps}
+	mut res45_into := ode.RK45Result{}
+	for _ in 0 .. reps {
+		t0 := now_ms()
+		res45_into = ode.solve_rk45_into(lotka_volterra_into, ode.RK45Params{
+			t_start:       0.0
+			t_end:         10.0
+			initial_state: [10.0, 5.0]
+			abs_tol:       1e-10
+			rel_tol:       1e-8
+		}) or { panic(err) }
+		samples45_into << now_ms() - t0
+	}
+	emit_json('ode', 'lotka_rk45_into', 2, median_ms(samples45_into), ',"n_calls":${res45_into.n_calls},"n_accepted":${res45_into.n_accepted},"n_rejected":${res45_into.n_rejected},"y0":${res45_into.state[0]:.9f},"y1":${res45_into.state[1]:.9f}')
 
 	for _ in 0 .. warmups {
 		_ = ode.solve_rk23(lotka_volterra, ode.RK23Params{

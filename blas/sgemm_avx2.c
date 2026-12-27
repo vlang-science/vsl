@@ -8,15 +8,35 @@
 #define VSL_SGEMM_HAS_AVX2_FMA 1
 #endif
 
+#if defined(VSL_SGEMM_HAS_AVX2_FMA) && (defined(__unix__) || defined(__APPLE__))
+#include <pthread.h>
+#define VSL_SGEMM_HAS_PTHREAD 1
+#endif
+
 #define VSL_SGEMM_MR 6
 #define VSL_SGEMM_NR 16
 #define VSL_SGEMM_KC 256
-#define VSL_SGEMM_MC 144
+#define VSL_SGEMM_MC 96
 #define VSL_SGEMM_NC 512
+#define VSL_SGEMM_JR_BLOCK 8
 #define VSL_SGEMM_STACK_FLOATS 4096
 #define VSL_SGEMM_POOL_SLOTS 32
+#define VSL_SGEMM_MAX_THREADS 16
 
 #if defined(VSL_SGEMM_HAS_AVX2_FMA)
+
+static int vsl_sgemm_cpu_checked = 0;
+static int vsl_sgemm_cpu_has_avx2_fma = 0;
+
+static inline int vsl_sgemm_avx2_fma_supported(void) {
+	if (!vsl_sgemm_cpu_checked) {
+		vsl_sgemm_cpu_checked = 1;
+		__builtin_cpu_init();
+		vsl_sgemm_cpu_has_avx2_fma = __builtin_cpu_supports("avx2")
+			&& __builtin_cpu_supports("fma");
+	}
+	return vsl_sgemm_cpu_has_avx2_fma;
+}
 
 typedef struct {
 	void *raw_ptr;
@@ -27,14 +47,13 @@ typedef struct {
 
 static vsl_sgemm_ws_slot vsl_sgemm_pool[VSL_SGEMM_POOL_SLOTS];
 
-// Allocates `floats` floats plus 64 bytes of alignment slack. The byte count is
-// overflow-checked before it reaches malloc, so a huge request fails cleanly (NULL)
-// instead of wrapping around to a small allocation.
+// Allocates `floats` floats plus 64 bytes of alignment slack using calloc with
+// explicit overflow check.
 static void *vsl_sgemm_alloc_raw(size_t floats) {
 	if (floats > (SIZE_MAX - 64u) / sizeof(float)) {
 		return NULL;
 	}
-	return malloc(floats * sizeof(float) + 64u); // DevSkim: ignore DS161085 (size checked above)
+	return calloc(floats * sizeof(float) + 64u, 1u);
 }
 
 static float *vsl_sgemm_acquire_ws(size_t needed_floats, int *out_slot, void **out_raw) {
@@ -331,8 +350,8 @@ static void vsl_sgemm_ukernel_6x16_full(int kb, float alpha, const float * restr
 	__m256 b0, b1, a0;
 	int p = 0;
 	for (; p + 4 <= kb; p += 4) {
-		_mm_prefetch((const char *)(ap + 96), _MM_HINT_T0);
-		_mm_prefetch((const char *)(bp + 256), _MM_HINT_T0);
+		_mm_prefetch((const char *)(ap + 48), _MM_HINT_T0);
+		_mm_prefetch((const char *)(bp + 128), _MM_HINT_T0);
 		VSL_SGEMM_FMA_STEP(0, 0);
 		VSL_SGEMM_FMA_STEP(6, 16);
 		VSL_SGEMM_FMA_STEP(12, 32);
@@ -500,6 +519,41 @@ static void vsl_sgemm_ukernel_6x16_edge(int kb, int ib, int jb, float alpha,
 #undef VSL_SGEMM_FMA_STEP
 
 __attribute__((target("avx2,fma")))
+static void vsl_sgemm_compute_macro_rows(int a_trans, int m_start, int m_end, int jc, int nb,
+	int pc, int kb, float alpha, const float *a, int lda, const float *b_packed, float beta_eff,
+	float *c, int ldc, float *a_packed) {
+	for (int ic = m_start; ic < m_end; ic += VSL_SGEMM_MC) {
+		int mb = (m_end - ic < VSL_SGEMM_MC) ? (m_end - ic) : VSL_SGEMM_MC;
+		const float *a_src = a_trans ? (a + (size_t)pc * (size_t)lda + ic)
+									 : (a + (size_t)ic * (size_t)lda + pc);
+		vsl_pack_a_panel(a_trans, mb, kb, a_src, lda, a_packed);
+		for (int jr0 = 0; jr0 < nb; jr0 += VSL_SGEMM_JR_BLOCK * VSL_SGEMM_NR) {
+			int jr_end = (nb - jr0 < VSL_SGEMM_JR_BLOCK * VSL_SGEMM_NR)
+				? nb
+				: jr0 + VSL_SGEMM_JR_BLOCK * VSL_SGEMM_NR;
+			for (int ir = 0; ir < mb; ir += VSL_SGEMM_MR) {
+				int ib = (mb - ir < VSL_SGEMM_MR) ? (mb - ir) : VSL_SGEMM_MR;
+				const float *ap_strip =
+					a_packed + (size_t)(ir / VSL_SGEMM_MR) * (size_t)kb * VSL_SGEMM_MR;
+				for (int jr = jr0; jr < jr_end; jr += VSL_SGEMM_NR) {
+					int jb = (nb - jr < VSL_SGEMM_NR) ? (nb - jr) : VSL_SGEMM_NR;
+					const float *bp_strip =
+						b_packed + (size_t)(jr / VSL_SGEMM_NR) * (size_t)kb * VSL_SGEMM_NR;
+					float *c_tile = c + (size_t)(ic + ir) * (size_t)ldc + (jc + jr);
+					if (ib == VSL_SGEMM_MR && jb == VSL_SGEMM_NR) {
+						vsl_sgemm_ukernel_6x16_full(kb, alpha, ap_strip, bp_strip, beta_eff,
+							c_tile, ldc);
+					} else {
+						vsl_sgemm_ukernel_6x16_edge(kb, ib, jb, alpha, ap_strip, bp_strip,
+							beta_eff, c_tile, ldc);
+					}
+				}
+			}
+		}
+	}
+}
+
+__attribute__((target("avx2,fma")))
 static void vsl_blas_sgemm_avx2_kernel(int a_trans, int b_trans, int m, int n, int k, float alpha,
 	const float *a, int lda, const float *b, int ldb, float beta, float *c, int ldc,
 	float *a_packed, float *b_packed) {
@@ -511,33 +565,207 @@ static void vsl_blas_sgemm_avx2_kernel(int a_trans, int b_trans, int m, int n, i
 			const float *b_src = b_trans ? (b + (size_t)jc * (size_t)ldb + pc)
 										 : (b + (size_t)pc * (size_t)ldb + jc);
 			vsl_pack_b_panel(b_trans, kb, nb, b_src, ldb, b_packed);
-			for (int ic = 0; ic < m; ic += VSL_SGEMM_MC) {
-				int mb = (m - ic < VSL_SGEMM_MC) ? (m - ic) : VSL_SGEMM_MC;
-				const float *a_src = a_trans ? (a + (size_t)pc * (size_t)lda + ic)
-											 : (a + (size_t)ic * (size_t)lda + pc);
-				vsl_pack_a_panel(a_trans, mb, kb, a_src, lda, a_packed);
-				for (int jr = 0; jr < nb; jr += VSL_SGEMM_NR) {
-					int jb = (nb - jr < VSL_SGEMM_NR) ? (nb - jr) : VSL_SGEMM_NR;
-					const float *bp_strip =
-						b_packed + (size_t)(jr / VSL_SGEMM_NR) * (size_t)kb * VSL_SGEMM_NR;
-					for (int ir = 0; ir < mb; ir += VSL_SGEMM_MR) {
-						int ib = (mb - ir < VSL_SGEMM_MR) ? (mb - ir) : VSL_SGEMM_MR;
-						const float *ap_strip =
-							a_packed + (size_t)(ir / VSL_SGEMM_MR) * (size_t)kb * VSL_SGEMM_MR;
-						float *c_tile = c + (size_t)(ic + ir) * (size_t)ldc + (jc + jr);
-						if (ib == VSL_SGEMM_MR && jb == VSL_SGEMM_NR) {
-							vsl_sgemm_ukernel_6x16_full(kb, alpha, ap_strip, bp_strip, beta_eff,
-								c_tile, ldc);
-						} else {
-							vsl_sgemm_ukernel_6x16_edge(kb, ib, jb, alpha, ap_strip, bp_strip,
-								beta_eff, c_tile, ldc);
-						}
-					}
-				}
+			vsl_sgemm_compute_macro_rows(a_trans, 0, m, jc, nb, pc, kb, alpha, a, lda, b_packed,
+				beta_eff, c, ldc, a_packed);
+		}
+	}
+}
+
+#if defined(VSL_SGEMM_HAS_PTHREAD)
+
+typedef struct {
+	int a_trans;
+	int b_trans;
+	int m;
+	int n;
+	int k;
+	float alpha;
+	const float *a;
+	int lda;
+	const float *b;
+	int ldb;
+	float beta;
+	float *c;
+	int ldc;
+	int active_threads;
+	float *b_packed;
+} vsl_sgemm_mt_job;
+
+typedef struct __attribute__((aligned(64))) {
+	uint64_t target_gen;
+	uint64_t seen_gen;
+	int sleeping;
+	int tid;
+	void *a_raw;
+	float *a_packed;
+	pthread_t thread;
+} vsl_sgemm_worker_state;
+
+static int vsl_sgemm_mt_busy = 0;
+static pthread_mutex_t vsl_sgemm_mt_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t vsl_sgemm_mt_cond = PTHREAD_COND_INITIALIZER;
+static int vsl_sgemm_mt_spawned = 0;
+static uint64_t vsl_sgemm_mt_gen_counter = 0;
+static int vsl_sgemm_mt_done_count = 0;
+static int vsl_sgemm_barrier_count = 0;
+static int vsl_sgemm_barrier_sense = 0;
+static void *vsl_sgemm_shared_b_raw = NULL;
+static float *vsl_sgemm_shared_b_packed = NULL;
+static void *vsl_sgemm_main_a_raw = NULL;
+static float *vsl_sgemm_main_a_packed = NULL;
+static vsl_sgemm_mt_job vsl_sgemm_cur_job;
+static vsl_sgemm_worker_state vsl_sgemm_workers[VSL_SGEMM_MAX_THREADS];
+
+static inline void vsl_sgemm_mt_barrier(int active_threads, int *local_sense) {
+	int target = (*local_sense) ^ 1;
+	if (__atomic_add_fetch(&vsl_sgemm_barrier_count, 1, __ATOMIC_ACQ_REL) == active_threads) {
+		__atomic_store_n(&vsl_sgemm_barrier_count, 0, __ATOMIC_RELAXED);
+		__atomic_store_n(&vsl_sgemm_barrier_sense, target, __ATOMIC_RELEASE);
+	} else {
+		while (__atomic_load_n(&vsl_sgemm_barrier_sense, __ATOMIC_ACQUIRE) != target) {
+			_mm_pause();
+		}
+	}
+	*local_sense = target;
+}
+
+__attribute__((target("avx2,fma")))
+static void vsl_sgemm_mt_execute(int tid, const vsl_sgemm_mt_job *job, float *a_packed) {
+	const int t_cnt = job->active_threads;
+	const int m = job->m;
+	const int n = job->n;
+	const int k = job->k;
+	const int row_blocks = (m + VSL_SGEMM_MR - 1) / VSL_SGEMM_MR;
+	int m_start = (int)(((int64_t)tid * (int64_t)row_blocks / (int64_t)t_cnt) * VSL_SGEMM_MR);
+	int m_end = (int)(((int64_t)(tid + 1) * (int64_t)row_blocks / (int64_t)t_cnt) * VSL_SGEMM_MR);
+	if (m_end > m) {
+		m_end = m;
+	}
+	int local_sense = 0;
+	for (int jc = 0; jc < n; jc += VSL_SGEMM_NC) {
+		int nb = (n - jc < VSL_SGEMM_NC) ? (n - jc) : VSL_SGEMM_NC;
+		int nr_strips = (nb + VSL_SGEMM_NR - 1) / VSL_SGEMM_NR;
+		int s_start = (tid * nr_strips) / t_cnt;
+		int s_end = ((tid + 1) * nr_strips) / t_cnt;
+		int col_start = s_start * VSL_SGEMM_NR;
+		int col_end = s_end * VSL_SGEMM_NR;
+		if (col_end > nb) {
+			col_end = nb;
+		}
+		int my_nb = col_end - col_start;
+		for (int pc = 0; pc < k; pc += VSL_SGEMM_KC) {
+			int kb = (k - pc < VSL_SGEMM_KC) ? (k - pc) : VSL_SGEMM_KC;
+			float beta_eff = (pc == 0) ? job->beta : 1.0f;
+			// Pack B panel in parallel across all participating threads.
+			if (my_nb > 0) {
+				const float *b_src = job->b_trans
+					? (job->b + (size_t)(jc + col_start) * (size_t)job->ldb + pc)
+					: (job->b + (size_t)pc * (size_t)job->ldb + (jc + col_start));
+				float *bp_dst =
+					job->b_packed + (size_t)s_start * (size_t)kb * (size_t)VSL_SGEMM_NR;
+				vsl_pack_b_panel(job->b_trans, kb, my_nb, b_src, job->ldb, bp_dst);
+			}
+			vsl_sgemm_mt_barrier(t_cnt, &local_sense);
+			if (m_start < m_end) {
+				vsl_sgemm_compute_macro_rows(job->a_trans, m_start, m_end, jc, nb, pc, kb,
+					job->alpha, job->a, job->lda, job->b_packed, beta_eff, job->c, job->ldc,
+					a_packed);
+			}
+			// Wait before the next tile overwrites shared b_packed.
+			if (pc + VSL_SGEMM_KC < k || jc + VSL_SGEMM_NC < n) {
+				vsl_sgemm_mt_barrier(t_cnt, &local_sense);
 			}
 		}
 	}
 }
+
+static void *vsl_sgemm_worker_main(void *arg) {
+	vsl_sgemm_worker_state *ws = (vsl_sgemm_worker_state *)arg;
+	uint64_t seen = 0;
+	for (;;) {
+		uint64_t target = __atomic_load_n(&ws->target_gen, __ATOMIC_ACQUIRE);
+		if (target == seen) {
+			int got_work = 0;
+			for (int spin = 0; spin < 8000; ++spin) {
+				_mm_pause();
+				target = __atomic_load_n(&ws->target_gen, __ATOMIC_ACQUIRE);
+				if (target != seen) {
+					got_work = 1;
+					break;
+				}
+			}
+			if (!got_work) {
+				pthread_mutex_lock(&vsl_sgemm_mt_mutex);
+				__atomic_store_n(&ws->sleeping, 1, __ATOMIC_RELEASE);
+				while ((target = __atomic_load_n(&ws->target_gen, __ATOMIC_ACQUIRE)) == seen) {
+					pthread_cond_wait(&vsl_sgemm_mt_cond, &vsl_sgemm_mt_mutex);
+				}
+				__atomic_store_n(&ws->sleeping, 0, __ATOMIC_RELEASE);
+				pthread_mutex_unlock(&vsl_sgemm_mt_mutex);
+			}
+		}
+		seen = target;
+		ws->seen_gen = seen;
+		vsl_sgemm_mt_execute(ws->tid, &vsl_sgemm_cur_job, ws->a_packed);
+		__atomic_add_fetch(&vsl_sgemm_mt_done_count, 1, __ATOMIC_RELEASE);
+	}
+	return NULL;
+}
+
+static int vsl_sgemm_mt_ensure_pool(int needed_threads) {
+	size_t a_floats = (size_t)VSL_SGEMM_MC * (size_t)VSL_SGEMM_KC + 16u;
+	size_t b_floats = (size_t)VSL_SGEMM_KC * (size_t)VSL_SGEMM_NC + 16u;
+	if (!vsl_sgemm_shared_b_packed) {
+		void *raw = vsl_sgemm_alloc_raw(b_floats);
+		if (!raw) {
+			return 0;
+		}
+		vsl_sgemm_shared_b_raw = raw;
+		vsl_sgemm_shared_b_packed = (float *)(((uintptr_t)raw + 63u) & ~(uintptr_t)63u);
+	}
+	if (!vsl_sgemm_main_a_packed) {
+		void *raw = vsl_sgemm_alloc_raw(a_floats);
+		if (!raw) {
+			return 0;
+		}
+		vsl_sgemm_main_a_raw = raw;
+		vsl_sgemm_main_a_packed = (float *)(((uintptr_t)raw + 63u) & ~(uintptr_t)63u);
+	}
+	int want_workers = needed_threads - 1;
+	if (want_workers > vsl_sgemm_mt_spawned) {
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
+		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+		for (int w = vsl_sgemm_mt_spawned + 1; w <= want_workers; ++w) {
+			void *raw = vsl_sgemm_alloc_raw(a_floats);
+			if (!raw) {
+				pthread_attr_destroy(&attr);
+				return vsl_sgemm_mt_spawned + 1;
+			}
+			vsl_sgemm_workers[w].a_raw = raw;
+			vsl_sgemm_workers[w].a_packed =
+				(float *)(((uintptr_t)raw + 63u) & ~(uintptr_t)63u);
+			vsl_sgemm_workers[w].tid = w;
+			vsl_sgemm_workers[w].target_gen = 0;
+			vsl_sgemm_workers[w].seen_gen = 0;
+			vsl_sgemm_workers[w].sleeping = 0;
+			if (pthread_create(&vsl_sgemm_workers[w].thread, &attr, vsl_sgemm_worker_main,
+					&vsl_sgemm_workers[w])
+				!= 0) {
+				free(raw);
+				vsl_sgemm_workers[w].a_raw = NULL;
+				vsl_sgemm_workers[w].a_packed = NULL;
+				pthread_attr_destroy(&attr);
+				return vsl_sgemm_mt_spawned + 1;
+			}
+			vsl_sgemm_mt_spawned = w;
+		}
+		pthread_attr_destroy(&attr);
+	}
+	return needed_threads;
+}
+
+#endif
 
 #endif
 
@@ -570,8 +798,7 @@ void vsl_blas_sgemm_avx2(int a_trans, int b_trans, int m, int n, int k, float al
 		return;
 	}
 #if defined(VSL_SGEMM_HAS_AVX2_FMA)
-	__builtin_cpu_init();
-	if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) {
+	if (vsl_sgemm_avx2_fma_supported()) {
 		size_t m_cap = (size_t)(m < VSL_SGEMM_MC ? m : VSL_SGEMM_MC);
 		size_t n_cap = (size_t)(n < VSL_SGEMM_NC ? n : VSL_SGEMM_NC);
 		size_t k_cap = (size_t)(k < VSL_SGEMM_KC ? k : VSL_SGEMM_KC);
@@ -600,4 +827,96 @@ void vsl_blas_sgemm_avx2(int a_trans, int b_trans, int m, int n, int k, float al
 	}
 #endif
 	vsl_blas_sgemm_scalar_fallback(a_trans, b_trans, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+}
+
+// vsl_blas_sgemm_avx2_mt executes multi-threaded AVX2+FMA SGEMM using a
+// persistent pthread worker pool with parallel shared B packing.
+// Returns 1 if handled internally, 0 to let the caller use its fallback path.
+int vsl_blas_sgemm_avx2_mt(int a_trans, int b_trans, int m, int n, int k, float alpha,
+	const float *a, int lda, const float *b, int ldb, float beta, float *c, int ldc,
+	int num_threads) {
+	if (m <= 0 || n <= 0 || k <= 0) {
+		return 1;
+	}
+#if defined(VSL_SGEMM_HAS_PTHREAD)
+	if (num_threads <= 1 || !vsl_sgemm_avx2_fma_supported()) {
+		return 0;
+	}
+	int row_blocks = (m + VSL_SGEMM_MR - 1) / VSL_SGEMM_MR;
+	if (row_blocks < 2) {
+		return 0;
+	}
+	int active = num_threads;
+	if (active > VSL_SGEMM_MAX_THREADS) {
+		active = VSL_SGEMM_MAX_THREADS;
+	}
+	if (active > row_blocks) {
+		active = row_blocks;
+	}
+	if (__atomic_exchange_n(&vsl_sgemm_mt_busy, 1, __ATOMIC_ACQUIRE) != 0) {
+		return 0;
+	}
+	active = vsl_sgemm_mt_ensure_pool(active);
+	if (active < 2) {
+		__atomic_store_n(&vsl_sgemm_mt_busy, 0, __ATOMIC_RELEASE);
+		return 0;
+	}
+	vsl_sgemm_cur_job.a_trans = a_trans;
+	vsl_sgemm_cur_job.b_trans = b_trans;
+	vsl_sgemm_cur_job.m = m;
+	vsl_sgemm_cur_job.n = n;
+	vsl_sgemm_cur_job.k = k;
+	vsl_sgemm_cur_job.alpha = alpha;
+	vsl_sgemm_cur_job.a = a;
+	vsl_sgemm_cur_job.lda = lda;
+	vsl_sgemm_cur_job.b = b;
+	vsl_sgemm_cur_job.ldb = ldb;
+	vsl_sgemm_cur_job.beta = beta;
+	vsl_sgemm_cur_job.c = c;
+	vsl_sgemm_cur_job.ldc = ldc;
+	vsl_sgemm_cur_job.active_threads = active;
+	vsl_sgemm_cur_job.b_packed = vsl_sgemm_shared_b_packed;
+
+	__atomic_store_n(&vsl_sgemm_barrier_count, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&vsl_sgemm_barrier_sense, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&vsl_sgemm_mt_done_count, 0, __ATOMIC_RELAXED);
+
+	uint64_t next_gen = ++vsl_sgemm_mt_gen_counter;
+	int any_sleeping = 0;
+	for (int w = 1; w < active; ++w) {
+		__atomic_store_n(&vsl_sgemm_workers[w].target_gen, next_gen, __ATOMIC_RELEASE);
+		if (__atomic_load_n(&vsl_sgemm_workers[w].sleeping, __ATOMIC_ACQUIRE)) {
+			any_sleeping = 1;
+		}
+	}
+	if (any_sleeping) {
+		pthread_mutex_lock(&vsl_sgemm_mt_mutex);
+		pthread_cond_broadcast(&vsl_sgemm_mt_cond);
+		pthread_mutex_unlock(&vsl_sgemm_mt_mutex);
+	}
+
+	vsl_sgemm_mt_execute(0, &vsl_sgemm_cur_job, vsl_sgemm_main_a_packed);
+
+	while (__atomic_load_n(&vsl_sgemm_mt_done_count, __ATOMIC_ACQUIRE) < active - 1) {
+		_mm_pause();
+	}
+	__atomic_store_n(&vsl_sgemm_mt_busy, 0, __ATOMIC_RELEASE);
+	return 1;
+#else
+	(void)a_trans;
+	(void)b_trans;
+	(void)m;
+	(void)n;
+	(void)k;
+	(void)alpha;
+	(void)a;
+	(void)lda;
+	(void)b;
+	(void)ldb;
+	(void)beta;
+	(void)c;
+	(void)ldc;
+	(void)num_threads;
+	return 0;
+#endif
 }

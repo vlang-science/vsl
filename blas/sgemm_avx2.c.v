@@ -8,7 +8,9 @@ import sync
 
 fn C.vsl_blas_sgemm_avx2(a_trans int, b_trans int, m int, n int, k int, alpha f32, a &f32, lda int, b &f32, ldb int, beta f32, c &f32, ldc int)
 
-const sgemm_avx2_parallel_threshold = u64(8_000_000)
+fn C.vsl_blas_sgemm_avx2_mt(a_trans i32, b_trans i32, m i32, n i32, k i32, alpha f32, a &f32, lda i32, b &f32, ldb i32, beta f32, c &f32, ldc i32, num_threads i32) i32
+
+const sgemm_avx2_parallel_threshold = u64(4_000_000)
 
 fn sgemm_avx2_dispatch(trans_a Transpose, trans_b Transpose, m int, n int, k int, alpha f32, a []f32, lda int, b []f32, ldb int, beta f32, mut c []f32, ldc int) bool {
 	if C.vsl_blas_avx2_fma_supported() == 0 {
@@ -26,6 +28,13 @@ fn sgemm_avx2_dispatch(trans_a Transpose, trans_b Transpose, m int, n int, k int
 	flops_work := u64(m) * u64(n) * u64(k)
 	row_blocks := (m + 5) / 6
 	if max_jobs > 1 && row_blocks >= 2 && flops_work >= sgemm_avx2_parallel_threshold {
+		if unsafe {
+			C.vsl_blas_sgemm_avx2_mt(i32(a_trans_flag), i32(b_trans_flag), i32(m), i32(n),
+				i32(k), alpha, &a[0], i32(lda), &b[0], i32(ldb), beta, &c[0], i32(ldc),
+				i32(max_jobs))
+		} != 0 {
+			return true
+		}
 		worker_count := math.min(max_jobs, row_blocks)
 		mut wg := sync.new_waitgroup()
 		wg.add(worker_count - 1)
