@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-beta.8] - 2026-12-28
+
+### Added
+- `fun`: neural-network activation functions, loss functions (`mse`, `mae`, `bce`, `huber`),
+  real-order spherical Bessel functions, log-domain toolkit, logit BCE, and Bose/Fermi
+  occupation functions.
+- `deriv`: configurable finite differences, complex-step derivatives, forward dual-number
+  arithmetic, and transfer-matrix power sensitivity.
+- `la`: zero-copy strided `MatrixView`, sparse COO export, transpose, and stationary solvers.
+- `ml` & `preprocessing`: `ColumnTransformer`, polynomial and Huber regression, agglomerative
+  clustering, truncated SVD, and scikit-learn / GSL migration guides.
+- `poly`, `signal`, & `stats`: local polynomial interpolation, Butterworth IIR filter design,
+  Daubechies-2 wavelets, periodic spectral operations on all nonempty lengths, and
+  origin-anchored mergeable streaming covariance and correlation.
+- Benchmarks & docs: BLAS/LAPACK baseline harness and correctness oracle, reproducible
+  GEMM/GEMV/FFT harness with OpenBLAS provenance, and verified 30-second README quick start.
+
+### Changed
+- Upgraded V toolchain to `0.5.3` master, adopting `vlib/simd` and `sync.parallel_for`.
+- Migrated tooling and benchmark orchestrators to V (`.vsh`).
+
+### Fixed
+- Fixed BLAS/LAPACK oracle correctness bugs, blocked `dsytrd` upper rank-2k panel offset,
+  non-square matrix row indexing in `la`, negative strides in `float/ge.v` under 64-bit `int`,
+  `spherical_bessel_jn` small-argument normalization, and overflow/large-offset cancellation in
+  batch moments and covariance.
+
+### Performance
+- Vectorized column-major `cm_dgemm` and `cm_dtrsm` with AVX2+FMA, L2-blocked `dgemm` B-strip
+  loop, level-3 BLAS blocked `dgetrf` and `dpotrf` updates, vectorized `dlarf` panel updates
+  and `dsteqr` eigenvector rotations, and accelerated `dgesv`, sparse CG, RK45 ODE, and
+  multi-threaded `sgemm_f32`.
+
+## [0.2.0-beta.7] - 2026-12-11
+
 ### Added
 - Organization standards backfill: `MAINTAINERS.md`, `CHANGELOG.md`, `CITATION.cff`,
   `CODE_OF_CONDUCT.md`, consolidated `benchmarks/RESULTS.md`, and `Makefile`.

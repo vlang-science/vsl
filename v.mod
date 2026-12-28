@@ -1,7 +1,7 @@
 Module {
 	name: 'vsl'
 	description: 'The V Scientific Library'
-	version: '0.2.0-beta.7'
+	version: '0.2.0-beta.8'
 	license: 'MIT'
 	repo_url: 'https://github.com/vlang-science/vsl'
 	dependencies: []
