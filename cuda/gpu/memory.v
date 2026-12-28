@@ -17,8 +17,13 @@ pub mut:
 }
 
 // cuda_memory_new allocates GPU memory for type T with count elements and returns
-// a reference to its owner.
+// a reference to its owner. A negative count, or one whose size in bytes does not
+// fit in an int, is an error.
 pub fn cuda_memory_new[T](count int) !&CudaMemory[T] {
+	elem := i64(sizeof(T))
+	if count < 0 || (elem > 0 && i64(count) > i64(max_int) / elem) {
+		return error('cuda_memory_new: count ${count} is negative or too large')
+	}
 	mut ptr := unsafe { nil }
 	size := int(sizeof(T)) * count
 	status := C.cudaMalloc(&ptr, u64(size))

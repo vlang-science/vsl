@@ -562,9 +562,13 @@ jobs:
           env HOME="$HOME" PATH="$PATH" VJOBS=2 TERM="$TERM" \
             "$HOME/.vmodules/vsl/bin/test" --use-cuda
           # Once a GPU is detected, compilation and numerical test failures fail the job,
-          # and so does a LayerNorm kernel image that does not load.
+          # and so does a LayerNorm kernel image that does not load. The device tests of
+          # cuda/gpu run here too: bin/test above does not set VSL_TEST_CUDA.
+          # VSL_TEST_CUDA_UNOWNED_POINTER=1 also runs the test that hands cudaMemcpy a
+          # pointer the device never allocated; CUDA does not document that it returns an
+          # error, so drop the variable if that test crashes on this runner.
           env HOME="$HOME" PATH="$PATH" VJOBS=2 \
-            env VSL_TEST_CUDA=1 VSL_TEST_CUDA_REQUIRE_LAYERNORM=1 v -d cuda -d cudnn_layernorm test vsl/cuda/compute/numerical_validation_test.v
+            env VSL_TEST_CUDA=1 VSL_TEST_CUDA_REQUIRE_LAYERNORM=1 VSL_TEST_CUDA_UNOWNED_POINTER=1 v -d cuda -d cudnn_layernorm test vsl/cuda/compute/numerical_validation_test.v vsl/cuda/gpu/memory_test.v
 
   run-tests-on-macos:
     needs: changes
