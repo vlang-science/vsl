@@ -2,7 +2,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
 
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__) \
 	&& (defined(__x86_64__) || defined(__i386__))
@@ -81,10 +80,24 @@ static int vsl_dgesv_padded_ld(int n) {
 	return ldp;
 }
 
+__attribute__((target("avx2,fma")))
 static void vsl_dgesv_copy_rows(int m, int n, const double *src, int lds, double *dst, int ldd) {
-	size_t row_bytes = (size_t)n * sizeof(double);
 	for (int i = 0; i < m; ++i) {
-		memcpy(dst + (size_t)i * (size_t)ldd, src + (size_t)i * (size_t)lds, row_bytes);
+		const double *s = src + (size_t)i * (size_t)lds;
+		double *d = dst + (size_t)i * (size_t)ldd;
+		int j = 0;
+		for (; j + 8 <= n; j += 8) {
+			__m256d v0 = _mm256_loadu_pd(s + j);
+			__m256d v1 = _mm256_loadu_pd(s + j + 4);
+			_mm256_storeu_pd(d + j, v0);
+			_mm256_storeu_pd(d + j + 4, v1);
+		}
+		for (; j + 4 <= n; j += 4) {
+			_mm256_storeu_pd(d + j, _mm256_loadu_pd(s + j));
+		}
+		for (; j < n; ++j) {
+			d[j] = s[j];
+		}
 	}
 }
 
