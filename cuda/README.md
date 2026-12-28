@@ -151,6 +151,34 @@ sudo apt-get install libcudnn8 libcudnn8-dev
 CUDA Toolkit is no longer supported on macOS arm64 (Apple Silicon).
 For GPU acceleration on Apple Silicon, use the VCL/OpenCL backend instead.
 
+### Windows
+
+Install the CUDA Toolkit and cuDNN from NVIDIA. The build reads three environment
+variables at compile time:
+
+| Variable            | Points at                                           |
+| ------------------- | --------------------------------------------------- |
+| `CUDA_PATH`         | CUDA Toolkit root, with `include` and `lib\x64`     |
+| `CUDNN_INCLUDE_DIR` | the folder that holds `cudnn.h`                     |
+| `CUDNN_LIB_DIR`     | the folder that holds `cudnn.lib`                   |
+
+cuDNN 9 keeps its files in folders named after the CUDA version, for example:
+
+```powershell
+$env:CUDNN_INCLUDE_DIR = 'C:\Program Files\NVIDIA\CUDNN\v9.8\include\12.9'
+$env:CUDNN_LIB_DIR = 'C:\Program Files\NVIDIA\CUDNN\v9.8\lib\12.9\x64'
+v -cc gcc -d cuda run your_app.v
+```
+
+A variable that is not set drops its folder from the build, which then stops at the
+missing header (`cuda.h` or `cudnn.h`) or library. `CUDNN_PATH` is not
+read on Windows.
+
+At run time the folders with the CUDA and cuDNN DLLs (`cudart64_*.dll`,
+`cublas64_*.dll`, `cudnn64_*.dll`) must be on `PATH`.
+
+Tested with gcc (MinGW-w64). MSVC and clang are not supported yet.
+
 ## 🏗️ Compiling with CUDA
 
 VSL uses conditional compilation (`$if cuda ?`) to include CUDA code:
