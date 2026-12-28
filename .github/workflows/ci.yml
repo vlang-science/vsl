@@ -561,9 +561,10 @@ jobs:
           env HOME="$HOME" PATH="$PATH" VJOBS=2 v wipe-cache
           env HOME="$HOME" PATH="$PATH" VJOBS=2 TERM="$TERM" \
             "$HOME/.vmodules/vsl/bin/test" --use-cuda
-          # Once a GPU is detected, compilation and numerical test failures fail the job.
+          # Once a GPU is detected, compilation and numerical test failures fail the job,
+          # and so does a LayerNorm kernel image that does not load.
           env HOME="$HOME" PATH="$PATH" VJOBS=2 \
-            env VSL_TEST_CUDA=1 v -d cuda -d cudnn_layernorm test vsl/cuda/compute/numerical_validation_test.v
+            env VSL_TEST_CUDA=1 VSL_TEST_CUDA_REQUIRE_LAYERNORM=1 v -d cuda -d cudnn_layernorm test vsl/cuda/compute/numerical_validation_test.v
 
   run-tests-on-macos:
     needs: changes

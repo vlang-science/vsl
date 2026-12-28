@@ -2,23 +2,30 @@
 // SPDX-License-Identifier: MIT
 module gpu
 
+import vsl.cuda
+
 // CudaMemory is a helper for managing GPU device memory.
 // It wraps cudaMalloc/cudaFree and provides upload/download methods.
+// cuda_memory_new returns a reference, and every holder of that reference sees the
+// pointer cleared by destroy() or free(). A copy of the struct itself (`*m`) is a
+// separate value that is not cleared: do not make one.
+@[heap]
 pub struct CudaMemory[T] {
-pub:
+pub mut:
 	ptr  voidptr
 	size int
 }
 
-// cuda_memory_new allocates GPU memory for type T with count elements.
-pub fn cuda_memory_new[T](count int) !CudaMemory[T] {
+// cuda_memory_new allocates GPU memory for type T with count elements and returns
+// a reference to its owner.
+pub fn cuda_memory_new[T](count int) !&CudaMemory[T] {
 	mut ptr := unsafe { nil }
 	size := int(sizeof(T)) * count
-	status := C.cudaMalloc(&ptr, size)
+	status := C.cudaMalloc(&ptr, u64(size))
 	if status != 0 {
 		return error('cuda_memory_new: cudaMalloc failed with status ${status}')
 	}
-	return CudaMemory[T]{
+	return &CudaMemory[T]{
 		ptr:  ptr
 		size: size
 	}
@@ -29,8 +36,8 @@ pub fn (mut m CudaMemory[T]) upload(data []T) ! {
 	if data.len * int(sizeof(T)) > m.size {
 		return error('CudaMemory.upload: data too large for allocated memory')
 	}
-	status := C.cudaMemcpy(m.ptr, data.data, int(sizeof(T)) * data.len,
-		C.cuda_memcpy_host_to_device)
+	status := C.cudaMemcpy(m.ptr, data.data, u64(sizeof(T)) * u64(data.len),
+		cuda.cuda_memcpy_host_to_device)
 	if status != 0 {
 		return error('CudaMemory.upload: cudaMemcpy host-to-device failed with status ${status}')
 	}
@@ -41,23 +48,29 @@ pub fn (mut m CudaMemory[T]) download(mut out []T) ! {
 	if out.len * int(sizeof(T)) > m.size {
 		return error('CudaMemory.download: output slice too large for allocated memory')
 	}
-	status := C.cudaMemcpy(out.data, m.ptr, int(sizeof(T)) * out.len, C.cuda_memcpy_device_to_host)
+	status := C.cudaMemcpy(out.data, m.ptr, u64(sizeof(T)) * u64(out.len), cuda.cuda_memcpy_device_to_host)
 	if status != 0 {
 		return error('CudaMemory.download: cudaMemcpy device-to-host failed with status ${status}')
 	}
 }
 
-// free releases the GPU memory.
-pub fn (m &CudaMemory[T]) free() ! {
-	if m.ptr != unsafe { nil } {
-		status := C.cudaFree(m.ptr)
-		if status != 0 {
-			return error('CudaMemory.free: cudaFree failed with status ${status}')
-		}
+// destroy releases the GPU memory and returns an error when cudaFree fails.
+// After a successful call the pointer is nil and the size is 0, so a second
+// destroy() or free() does nothing.
+pub fn (mut m CudaMemory[T]) destroy() ! {
+	if m.ptr == unsafe { nil } {
+		return
 	}
+	status := C.cudaFree(m.ptr)
+	if status != 0 {
+		return error('CudaMemory.destroy: cudaFree failed with status ${status}')
+	}
+	m.ptr = unsafe { nil }
+	m.size = 0
 }
 
-// destroy is an alias for free().
-pub fn (m &CudaMemory[T]) destroy() ! {
-	m.free()!
+// free releases the GPU memory. V does not let a free method return an error, so a
+// cudaFree failure is dropped here; call destroy() to see it.
+pub fn (mut m CudaMemory[T]) free() {
+	m.destroy() or {}
 }

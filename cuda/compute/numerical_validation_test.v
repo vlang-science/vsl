@@ -133,12 +133,82 @@ fn test_mul_vec_cuda_matches_cpu_reference() ! {
 	}
 }
 
+fn test_add_scalar_cuda_matches_cpu_reference() ! {
+	if os.getenv('VSL_TEST_CUDA') != '1' {
+		return
+	}
+	dev := cuda.get_default_device()!
+	if isnil(dev.cublas) {
+		return
+	}
+	x := [-1.0, 2.0, -3.0, 4.0, 0.5]
+	for s in [10.0, -2.5, 0.0] {
+		cpu := add_scalar_cpu_f64(x, s)
+		downloads := dev.pool_stats().d2h_transfers
+		gpu := add_scalar_cuda(dev, x, s)!
+		// The CPU fallback gives the same numbers, so the device must have been read back.
+		assert dev.pool_stats().d2h_transfers > downloads, 'add_scalar s=${s} did not run on the device'
+		assert gpu.len == cpu.len
+		for i in 0 .. cpu.len {
+			assert math.abs(gpu[i] - cpu[i]) < f64_tol, 'add_scalar s=${s} idx ${i}: ${gpu[i]} vs ${cpu[i]}'
+		}
+	}
+}
+
+fn test_add_scalar_cuda_uses_cpu_fallback_without_cublas() ! {
+	dev := &cuda.CudaDevice{}
+	x := [-1.0, 2.0, 0.5]
+	assert add_scalar_cuda(dev, x, 2.5)! == add_scalar_cpu_f64(x, 2.5)
+}
+
+const layernorm_required_var = 'VSL_TEST_CUDA_REQUIRE_LAYERNORM'
+
+// layernorm_kernel_required reports whether VSL_TEST_CUDA_REQUIRE_LAYERNORM is set to 1.
+fn layernorm_kernel_required() bool {
+	return os.getenv(layernorm_required_var) == '1'
+}
+
+fn test_layernorm_kernel_required_only_for_the_value_1() {
+	had := os.getenv_opt(layernorm_required_var)
+	defer {
+		if old := had {
+			os.setenv(layernorm_required_var, old, true)
+		} else {
+			os.unsetenv(layernorm_required_var)
+		}
+	}
+	os.setenv(layernorm_required_var, '1', true)
+	assert layernorm_kernel_required()
+	for other in ['0', 'true', ' 1', ''] {
+		os.setenv(layernorm_required_var, other, true)
+		assert !layernorm_kernel_required(), 'value "${other}" must not require the kernels'
+	}
+	os.unsetenv(layernorm_required_var)
+	assert !layernorm_kernel_required()
+}
+
+// layernorm_gpu_kernel_missing reports whether the LayerNorm GPU kernels did not load on dev.
+// The embedded PTX image needs a GPU and driver at least as new as its target, so on an
+// older device the GPU-only tests have nothing to run and return early. `v test` hides the
+// message of a passing file, so set VSL_TEST_CUDA_REQUIRE_LAYERNORM=1 on a machine that
+// must run the kernels: a missing kernel then fails the test.
+fn layernorm_gpu_kernel_missing(dev &cuda.CudaDevice, test_name string) bool {
+	if layernorm_cuda_gpu_available(dev) {
+		return false
+	}
+	assert !layernorm_kernel_required(), '${test_name}: the LayerNorm GPU kernels did not load and VSL_TEST_CUDA_REQUIRE_LAYERNORM=1 requires them'
+	eprintln('skipping ${test_name}: the LayerNorm GPU kernels are not available on this device')
+	return true
+}
+
 fn test_layernorm_cuda_matches_cpu_reference() ! {
 	if os.getenv('VSL_TEST_CUDA') != '1' {
 		return
 	}
 	dev := cuda.get_default_device()!
-	assert layernorm_cuda_gpu_available(dev)
+	if layernorm_gpu_kernel_missing(dev, @FN) {
+		return
+	}
 	assert new_cuda_backend_with_device(dev).supports('layernorm')
 	x := [1.0, 2.0, 3.0, 4.0]
 	gamma := [1.0, 1.0, 1.0, 1.0]
@@ -265,7 +335,9 @@ fn test_layernorm_rows_cuda_matches_cpu_reference_f64_and_f32() ! {
 		return
 	}
 	dev := cuda.get_default_device()!
-	assert layernorm_cuda_gpu_available(dev)
+	if layernorm_gpu_kernel_missing(dev, @FN) {
+		return
+	}
 	// Non-power-of-two widths, single column, wide rows (multi-pass per thread), several eps.
 	shapes := [[1, 1], [3, 7], [4, 33], [2, 100], [5, 257], [3, 1000], [2, 4099], [64, 768]]
 	for shape in shapes {
@@ -304,7 +376,9 @@ fn test_layernorm_rows_cuda_widths_and_large_magnitude() ! {
 		return
 	}
 	dev := cuda.get_default_device()!
-	assert layernorm_cuda_gpu_available(dev)
+	if layernorm_gpu_kernel_missing(dev, @FN) {
+		return
+	}
 	widths := [1, 2, 3, 4, 31, 32, 33, 64, 65, 127, 128, 129, 255, 256, 512, 513, 1023, 1024, 1025,
 		2048, 4099, 12289]
 	for cols in widths {

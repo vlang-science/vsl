@@ -132,32 +132,14 @@ pub fn mul_vec_cuda(dev &cuda.CudaDevice, a_data []f64, b_data []f64) ![]f64 {
 	return mul_vec_cuda_impl(dev, a_data, b_data)
 }
 
-// add_scalar_cuda computes y[i] = x[i] + s using cuBLAS axpy with in-place broadcast.
-// Axpy: y = alpha*x + y → with x=[s] and alpha=1.0, we get y[i] = s + y[i].
-// To avoid uploading a full N-element array of 's', we upload just 1 element and
-// use incx=1 so cuBLAS reads the same host value for every element.
+// add_scalar_cuda computes y[i] = x[i] + s with cuBLAS axpy.
+// The cuBLAS documentation gives no meaning to a zero stride for axpy, so s is not
+// broadcast from one element: it is added as a full vector through add_vec_cuda.
 pub fn add_scalar_cuda(dev &cuda.CudaDevice, x_data []f64, s f64) ![]f64 {
 	if isnil(dev.cublas) {
 		return add_scalar_cpu_f64(x_data, s)
 	}
-	n := x_data.len
-
-	mut d_y := gpu_buf_from_pool[f64](dev, n)!
-	defer { d_y.release() }
-	d_y.upload[f64](x_data)!
-
-	// axpy: y = alpha*x + y  →  with x=[s], alpha=1.0, incy=1
-	// cuBLAS reads x[0] once and adds it to every y[i] (broadcast)
-	alpha := f64(1.0)
-	s_host := s
-	status := C.cublasDaxpy_v2(dev.cublas, n, &alpha, &s_host, 0, &f64(d_y.ptr), 1)
-	if status != cuda.cublas_status_success {
-		return error('add_scalar_cuda: cublasDaxpy_v2 failed: ${cuda.cublas_error(status)}')
-	}
-
-	mut out := []f64{len: n}
-	d_y.download[f64](mut out)!
-	return out
+	return add_vec_cuda(dev, x_data, []f64{len: x_data.len, init: s})
 }
 
 // mul_scalar_cuda computes y = s * x using cuBLAS dscal.
