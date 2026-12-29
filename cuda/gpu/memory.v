@@ -20,12 +20,10 @@ pub mut:
 // a reference to its owner. A negative count, or one whose size in bytes does not
 // fit in an int, is an error.
 pub fn cuda_memory_new[T](count int) !&CudaMemory[T] {
-	elem := i64(sizeof(T))
-	if count < 0 || (elem > 0 && i64(count) > i64(max_int) / elem) {
-		return error('cuda_memory_new: count ${count} is negative or too large')
+	size := cuda.checked_byte_size(int(sizeof(T)), count) or {
+		return error('cuda_memory_new: ${err.msg()}')
 	}
 	mut ptr := unsafe { nil }
-	size := int(sizeof(T)) * count
 	status := C.cudaMalloc(&ptr, u64(size))
 	if status != 0 {
 		return error('cuda_memory_new: cudaMalloc failed with status ${status}')

@@ -28,8 +28,11 @@ mut:
 
 // gpu_buf_from_pool acquires count * sizeof(T) bytes from dev.pool when available,
 // falling back to direct cudaMalloc for uninitialized CudaDevice{} handles.
+// A negative count, or one whose size in bytes does not fit in an int, is an error.
 fn gpu_buf_from_pool[T](dev &cuda.CudaDevice, count int) !GpuBuf {
-	sz := int(sizeof(T)) * count
+	sz := cuda.checked_byte_size(int(sizeof(T)), count) or {
+		return error('gpu_buf_from_pool: ${err.msg()}')
+	}
 	if !isnil(dev) && !isnil(dev.pool) {
 		mut p := unsafe { dev.pool }
 		pooled := p.acquire(u64(sz))!
@@ -43,10 +46,13 @@ fn gpu_buf_from_pool[T](dev &cuda.CudaDevice, count int) !GpuBuf {
 	return gpu_buf_new[T](count)
 }
 
-// gpu_buf_new allocates count * sizeof(T) bytes on the GPU.
+// gpu_buf_new allocates count * sizeof(T) bytes on the GPU. A negative count, or one whose
+// size in bytes does not fit in an int, is an error.
 fn gpu_buf_new[T](count int) !GpuBuf {
+	sz := cuda.checked_byte_size(int(sizeof(T)), count) or {
+		return error('gpu_buf_new: ${err.msg()}')
+	}
 	mut ptr := unsafe { nil }
-	sz := int(sizeof(T)) * count
 	status := C.cudaMalloc(&ptr, u64(sz))
 	if status != 0 {
 		return error('gpu_buf_new: cudaMalloc failed (status ${status})')

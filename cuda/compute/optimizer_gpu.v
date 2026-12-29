@@ -16,10 +16,13 @@ mut:
 	is_pooled bool
 }
 
-// gpu_buf_f64_new exposes this operation as part of the public API.
+// gpu_buf_f64_new allocates a device buffer for count f64 values. A negative count, or one
+// whose size in bytes does not fit in an int, is an error.
 pub fn gpu_buf_f64_new(count int) !GpuBufF64 {
+	sz := cuda.checked_byte_size(int(sizeof(f64)), count) or {
+		return error('gpu_buf_f64_new: ${err.msg()}')
+	}
 	mut ptr := unsafe { nil }
-	sz := int(sizeof(f64)) * count
 	status := C.cudaMalloc(&ptr, u64(sz))
 	if status != 0 {
 		return error('gpu_buf_f64_new: cudaMalloc status ${status}')
@@ -31,8 +34,11 @@ pub fn gpu_buf_f64_new(count int) !GpuBufF64 {
 }
 
 // gpu_buf_f64_from_pool acquires a reusable f64 buffer backed by dev.pool when available.
+// A negative count, or one whose size in bytes does not fit in an int, is an error.
 pub fn gpu_buf_f64_from_pool(dev &cuda.CudaDevice, count int) !GpuBufF64 {
-	sz := int(sizeof(f64)) * count
+	sz := cuda.checked_byte_size(int(sizeof(f64)), count) or {
+		return error('gpu_buf_f64_from_pool: ${err.msg()}')
+	}
 	if !isnil(dev) && !isnil(dev.pool) {
 		mut p := unsafe { dev.pool }
 		pooled := p.acquire(u64(sz))!
@@ -47,9 +53,13 @@ pub fn gpu_buf_f64_from_pool(dev &cuda.CudaDevice, count int) !GpuBufF64 {
 	return gpu_buf_f64_new(count)
 }
 
-// ensure exposes this operation as part of the public API.
+// ensure makes the buffer hold at least count f64 values, replacing it when it is too small.
+// A negative count, or one whose size in bytes does not fit in an int, is an error and
+// leaves the buffer as it was.
 pub fn (mut b GpuBufF64) ensure(count int) ! {
-	sz := int(sizeof(f64)) * count
+	sz := cuda.checked_byte_size(int(sizeof(f64)), count) or {
+		return error('gpu_buf_f64_ensure: ${err.msg()}')
+	}
 	if !isnil(b.ptr) && b.bytes >= sz {
 		return
 	}
@@ -167,9 +177,13 @@ pub fn gpu_buf_f64_sqrt_inplace(mut b GpuBufF64, count int) ! {
 	b.upload(host)!
 }
 
-// gpu_buf_f64_add_scalar_inplace adds s to each element (host round-trip).
+// gpu_buf_f64_copy copies count f64 values from src to dst on the device. A negative count,
+// or one whose size in bytes does not fit in an int, is an error. It does not check that
+// either buffer holds count values.
 pub fn gpu_buf_f64_copy(mut dst GpuBufF64, src &GpuBufF64, count int) ! {
-	sz := int(sizeof(f64)) * count
+	sz := cuda.checked_byte_size(int(sizeof(f64)), count) or {
+		return error('gpu_buf_f64_copy: ${err.msg()}')
+	}
 	status := C.cudaMemcpy(dst.ptr, src.ptr, sz, cuda.cuda_memcpy_device_to_device)
 	if status != 0 {
 		return error('gpu_buf_f64_copy: cudaMemcpy D→D ${status}')
