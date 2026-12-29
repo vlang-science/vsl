@@ -67,7 +67,9 @@ fn test_cuda_memory_new_rejects_a_count_whose_byte_size_overflows() {
 
 struct NoBytes {}
 
-fn test_cuda_memory_new_accepts_a_zero_count_and_a_zero_size_type() ! {
+// A struct without fields has size 0 with gcc and clang and size 1 with tcc and MSVC,
+// so the expected size is written with sizeof.
+fn test_cuda_memory_new_accepts_a_zero_count_and_a_type_without_fields() ! {
 	if os.getenv('VSL_TEST_CUDA') != '1' {
 		return
 	}
@@ -75,7 +77,7 @@ fn test_cuda_memory_new_accepts_a_zero_count_and_a_zero_size_type() ! {
 	assert none_.size == 0
 	none_.destroy()!
 	mut empty := cuda_memory_new[NoBytes](3)!
-	assert empty.size == 0
+	assert empty.size == 3 * int(sizeof(NoBytes))
 	empty.destroy()!
 }
 
@@ -86,6 +88,20 @@ fn test_cuda_memory_new_reports_a_failed_allocation() {
 	// 8 TiB: a valid count that no device can hold.
 	if _ := cuda_memory_new[f64](1 << 40) {
 		assert false, 'expected an allocation larger than the device to fail'
+	} else {
+		assert err.msg().starts_with('cuda_memory_new: cudaMalloc failed with status ')
+	}
+}
+
+fn test_cuda_memory_new_lets_the_largest_count_that_fits_reach_the_device() {
+	if os.getenv('VSL_TEST_CUDA') != '1' {
+		return
+	}
+	// The last count whose byte size fits in an int: the count check must let it
+	// through, so the message is the one for a refusal by cudaMalloc.
+	largest := max_int / int(sizeof(f64))
+	if _ := cuda_memory_new[f64](largest) {
+		assert false, 'expected an allocation of nearly max_int bytes to fail on the device'
 	} else {
 		assert err.msg().starts_with('cuda_memory_new: cudaMalloc failed with status ')
 	}
@@ -102,7 +118,7 @@ fn test_cuda_memory_free_releases_a_live_allocation() ! {
 }
 
 // cudaFree documents an error for a pointer it has already freed, so a second handle
-// made from the same pointer gives destroy() and free() a failure to report.
+// made from the same pointer gives destroy() a failure to report and free() one to drop.
 fn test_cuda_memory_destroy_reports_a_failed_free_and_free_drops_it() ! {
 	if os.getenv('VSL_TEST_CUDA') != '1' {
 		return
@@ -162,7 +178,8 @@ fn test_cuda_memory_destroy_is_seen_through_every_reference() ! {
 // Runs last, and only with VSL_TEST_CUDA_UNOWNED_POINTER=1 as well: every call on `bad`
 // hands the device a pointer it never allocated. The CUDA headers do not say what
 // cudaMemcpy does with such a pointer, so the test has its own switch: it returned an
-// error on CUDA 12.9 on Windows, and the GPU step of ci.yml sets the variable.
+// error on CUDA 12.9 on Windows. The GPU step of ci.yml sets the variable, but that
+// step runs only on a manual dispatch, on a runner that has a GPU.
 fn test_cuda_memory_reports_device_failures() ! {
 	if os.getenv('VSL_TEST_CUDA') != '1' || os.getenv('VSL_TEST_CUDA_UNOWNED_POINTER') != '1' {
 		return

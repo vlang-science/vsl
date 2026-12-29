@@ -554,6 +554,16 @@ jobs:
         if: ${{ success() && !cancelled() && steps.verify_cuda_installation.outcome == 'success' }}
         run: |
           cd ~/.vmodules
+          # The tests of cuda/gpu that need no device (the count checks and the nil
+          # pointer) run before the GPU check; the others return early without
+          # VSL_TEST_CUDA. A test that fails here fails the job. A build that fails is only
+          # a warning, because linking the CUDA libraries has not yet been run on a runner
+          # without the NVIDIA driver.
+          if env HOME="$HOME" PATH="$PATH" VJOBS=2 v -d cuda -o /tmp/vsl_cuda_gpu_memory_test vsl/cuda/gpu/memory_test.v; then
+            /tmp/vsl_cuda_gpu_memory_test
+          else
+            echo "::warning::vsl/cuda/gpu/memory_test.v did not build without a GPU."
+          fi
           if ! command -v nvidia-smi >/dev/null 2>&1 || ! nvidia-smi -L >/dev/null 2>&1; then
             echo "::notice::Skipping CUDA tests: no NVIDIA GPU is visible to this runner."
             exit 0
