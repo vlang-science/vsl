@@ -107,6 +107,32 @@ fn test_cuda_memory_new_lets_the_largest_count_that_fits_reach_the_device() {
 	}
 }
 
+struct TwoWords {
+	a u64
+	b u64
+}
+
+// The limit depends on the element size, so it is tested with sizes other than 8 too.
+fn test_cuda_memory_new_rejects_a_count_too_large_for_16_byte_elements() {
+	too_many := max_int / int(sizeof(TwoWords)) + 1
+	if _ := cuda_memory_new[TwoWords](too_many) {
+		assert false, 'expected a count whose byte size overflows to fail'
+	} else {
+		assert err.msg() == 'cuda_memory_new: count ${too_many} is negative or too large'
+	}
+}
+
+fn test_cuda_memory_new_lets_the_largest_count_of_1_byte_elements_reach_the_device() {
+	if os.getenv('VSL_TEST_CUDA') != '1' {
+		return
+	}
+	if _ := cuda_memory_new[u8](max_int) {
+		assert false, 'expected an allocation of max_int bytes to fail on the device'
+	} else {
+		assert err.msg().starts_with('cuda_memory_new: cudaMalloc failed with status ')
+	}
+}
+
 fn test_cuda_memory_free_releases_a_live_allocation() ! {
 	if os.getenv('VSL_TEST_CUDA') != '1' {
 		return
