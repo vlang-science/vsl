@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-beta.9] - 2026-12-29
+
+### Fixed
+- `cuda`: made plain `-d cuda` builds work out of the box on Windows (#926, by
+  `@quaesitor-scientiam`).
+- `cuda`: fixed `add_scalar_cuda`, made `cuda/gpu` compile cleanly, checked element counts
+  before device buffer size computations (`cuda.checked_byte_size`), and gated CUDA
+  LayerNorm GPU checks cleanly (#927, by `@quaesitor-scientiam`).
+
+### Changed
+- Lockstep beta release paired with `vtl@v0.2.0-beta.9`.
+
 ## [0.2.0-beta.8] - 2026-12-28
 
 ### Added
