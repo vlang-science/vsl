@@ -68,6 +68,7 @@ fn stationary_method_name(method StationaryMethod) string {
 	}
 }
 
+@[direct_array_access]
 fn stationary_solve(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, method StationaryMethod, omega f64) !StationaryResult {
 	name := stationary_method_name(method)
 	if a.m != a.n {
@@ -111,7 +112,7 @@ fn stationary_solve(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations in
 		}
 	}
 
-	mut next := []f64{len: a.n}
+	mut next := if method == .jacobi { []f64{len: a.n} } else { []f64{} }
 	for iteration in 0 .. max_iterations {
 		match method {
 			.jacobi {
@@ -122,12 +123,15 @@ fn stationary_solve(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations in
 							sum -= a.x[k] * x[a.j[k]]
 						}
 					}
-					next[row] = sum / diagonal[row]
-					if !math.is_finite(next[row]) {
+					next_val := sum / diagonal[row]
+					if !math.is_finite(next_val) {
 						return error('${name} iterate became non-finite')
 					}
+					next[row] = next_val
 				}
-				x = next.clone()
+				for row in 0 .. a.n {
+					x[row] = next[row]
+				}
 			}
 			.gauss_seidel, .sor {
 				for row in 0 .. a.n {
@@ -150,7 +154,7 @@ fn stationary_solve(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations in
 				}
 			}
 		}
-		a.matvec_into(x, mut product)!
+		a.matvec_into_unchecked(x, mut product)
 		for index in 0 .. a.n {
 			residual[index] = b[index] - product[index]
 		}

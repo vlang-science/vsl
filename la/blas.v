@@ -33,20 +33,48 @@ pub fn vector_rms_error[T Numeric](u []T, v []T, a T, m T, s []T) T {
 
 // vector_dot returns the dot product between two vectors:
 // s := u・v
+@[direct_array_access]
 pub fn vector_dot[T Numeric](u []T, v []T) T {
+	if u.len != v.len {
+		panic('la.vector_dot: u.len (${u.len}) != v.len (${v.len})')
+	}
 	$if T is f64 {
-		mut res := T(0)
+		n := u.len
 		cutoff := 150
-		if u.len <= cutoff {
-			for i in 0 .. u.len {
+		if n <= cutoff {
+			mut sum0 := 0.0
+			mut sum1 := 0.0
+			mut sum2 := 0.0
+			mut sum3 := 0.0
+			mut i := 0
+			for ; i + 4 <= n; i += 4 {
+				sum0 += u[i] * v[i]
+				sum1 += u[i + 1] * v[i + 1]
+				sum2 += u[i + 2] * v[i + 2]
+				sum3 += u[i + 3] * v[i + 3]
+			}
+			mut res := (sum0 + sum1) + (sum2 + sum3)
+			for ; i < n; i++ {
 				res += u[i] * v[i]
 			}
 			return res
 		}
-		return blas.ddot(u.len, u, 1, v, 1)
+		return blas.ddot(n, u, 1, v, 1)
 	} $else {
-		mut res := T(0)
-		for i in 0 .. u.len {
+		n := u.len
+		mut sum0 := T(0)
+		mut sum1 := T(0)
+		mut sum2 := T(0)
+		mut sum3 := T(0)
+		mut i := 0
+		for ; i + 4 <= n; i += 4 {
+			sum0 += u[i] * v[i]
+			sum1 += u[i + 1] * v[i + 1]
+			sum2 += u[i + 2] * v[i + 2]
+			sum3 += u[i + 3] * v[i + 3]
+		}
+		mut res := (sum0 + sum1) + (sum2 + sum3)
+		for ; i < n; i++ {
 			res += u[i] * v[i]
 		}
 		return res
@@ -235,9 +263,42 @@ pub fn vector_dot_accurate_f32(u []f32, v []f32) !f32 {
 	}
 }
 
+// vector_add_into computes `res[i] = alpha * u[i] + beta * v[i]` in place
+// without allocating.
+@[direct_array_access]
+pub fn vector_add_into[T Numeric](mut res []T, alpha T, u []T, beta T, v []T) {
+	if u.len != v.len || res.len < u.len {
+		panic('la.vector_add_into: incompatible slice lengths res=${res.len}, u=${u.len}, v=${v.len}')
+	}
+	n := u.len
+	$if T is f64 {
+		cutoff := 150
+		if beta == 1 && n > cutoff {
+			for i in 0 .. n {
+				res[i] = v[i]
+			}
+			blas.daxpy(n, alpha, u, 1, mut res, 1)
+			return
+		}
+	}
+	m := n % 4
+	for i in 0 .. m {
+		res[i] = alpha * u[i] + beta * v[i]
+	}
+	for i := m; i < n; i += 4 {
+		res[i + 0] = alpha * u[i + 0] + beta * v[i + 0]
+		res[i + 1] = alpha * u[i + 1] + beta * v[i + 1]
+		res[i + 2] = alpha * u[i + 2] + beta * v[i + 2]
+		res[i + 3] = alpha * u[i + 3] + beta * v[i + 3]
+	}
+}
+
 // vector_add adds the scaled components of two vectors
 // res := alpha⋅u + beta⋅v   ⇒   result[i] := alpha⋅u[i] + beta⋅v[i]
 pub fn vector_add[T Numeric](alpha T, u []T, beta T, v []T) []T {
+	if u.len != v.len {
+		panic('la.vector_add: u.len (${u.len}) != v.len (${v.len})')
+	}
 	$if T is f64 {
 		mut res := []f64{len: v.len}
 		n := u.len
@@ -247,30 +308,11 @@ pub fn vector_add[T Numeric](alpha T, u []T, beta T, v []T) []T {
 			blas.daxpy(n, alpha, u, 1, mut res, 1)
 			return res
 		}
-		m := n % 4
-		for i in 0 .. m {
-			res[i] = alpha * u[i] + beta * v[i]
-		}
-		for i := m; i < n; i += 4 {
-			res[i + 0] = alpha * u[i + 0] + beta * v[i + 0]
-			res[i + 1] = alpha * u[i + 1] + beta * v[i + 1]
-			res[i + 2] = alpha * u[i + 2] + beta * v[i + 2]
-			res[i + 3] = alpha * u[i + 3] + beta * v[i + 3]
-		}
+		vector_add_into(mut res, alpha, u, beta, v)
 		return res
 	} $else {
 		mut res := []T{len: v.len}
-		n := u.len
-		m := n % 4
-		for i in 0 .. m {
-			res[i] = alpha * u[i] + beta * v[i]
-		}
-		for i := m; i < n; i += 4 {
-			res[i + 0] = alpha * u[i + 0] + beta * v[i + 0]
-			res[i + 1] = alpha * u[i + 1] + beta * v[i + 1]
-			res[i + 2] = alpha * u[i + 2] + beta * v[i + 2]
-			res[i + 3] = alpha * u[i + 3] + beta * v[i + 3]
-		}
+		vector_add_into(mut res, alpha, u, beta, v)
 		return res
 	}
 }
@@ -298,34 +340,109 @@ pub fn vector_scale_abs[T Numeric](a T, m T, x []T) []T {
 	return scale
 }
 
+// matrix_vector_mul_into computes `v = alpha * a * u` in place without
+// allocating. `v` must have length at least `a.m`.
+@[direct_array_access]
+pub fn matrix_vector_mul_into[T Numeric](mut v []T, alpha T, a &Matrix[T], u []T) {
+	if a.m < 0 || a.n < 0 || a.data.len < a.m * a.n {
+		panic('la.matrix_vector_mul_into: invalid matrix storage ${a.m}x${a.n} (data=${a.data.len})')
+	}
+	if u.len < a.n || v.len < a.m {
+		panic('la.matrix_vector_mul_into: dimension mismatch (a=${a.m}x${a.n}, u=${u.len}, v=${v.len})')
+	}
+	$if T is f64 {
+		if a.m < 9 && a.n < 9 {
+			adata := a.data
+			rows := a.m
+			cols := a.n
+			for i in 0 .. rows {
+				row_off := i * cols
+				mut sum0 := 0.0
+				mut sum1 := 0.0
+				mut j := 0
+				for ; j + 2 <= cols; j += 2 {
+					sum0 += adata[row_off + j] * u[j]
+					sum1 += adata[row_off + j + 1] * u[j + 1]
+				}
+				mut sum := sum0 + sum1
+				if j < cols {
+					sum += adata[row_off + j] * u[j]
+				}
+				v[i] = alpha * sum
+			}
+			return
+		}
+		blas.dgemv(.no_trans, a.m, a.n, alpha, a.data, a.n, u, 1, 0.0, mut v, 1)
+		return
+	} $else {
+		adata := a.data
+		rows := a.m
+		cols := a.n
+		for i in 0 .. rows {
+			row_off := i * cols
+			mut sum := T(0)
+			for j in 0 .. cols {
+				sum += adata[row_off + j] * u[j]
+			}
+			v[i] = alpha * sum
+		}
+	}
+}
+
+// matrix_tr_vector_mul_into computes `v = alpha * aᵀ * u` in place without
+// allocating. `v` must have length at least `a.n`.
+@[direct_array_access]
+pub fn matrix_tr_vector_mul_into[T Numeric](mut v []T, alpha T, a &Matrix[T], u []T) {
+	if a.m < 0 || a.n < 0 || a.data.len < a.m * a.n {
+		panic('la.matrix_tr_vector_mul_into: invalid matrix storage ${a.m}x${a.n} (data=${a.data.len})')
+	}
+	if u.len < a.m || v.len < a.n {
+		panic('la.matrix_tr_vector_mul_into: dimension mismatch (a=${a.m}x${a.n}, u=${u.len}, v=${v.len})')
+	}
+	$if T is f64 {
+		if a.m < 9 && a.n < 9 {
+			adata := a.data
+			rows := a.m
+			cols := a.n
+			for i in 0 .. cols {
+				mut sum := 0.0
+				for j in 0 .. rows {
+					sum += adata[j * cols + i] * u[j]
+				}
+				v[i] = alpha * sum
+			}
+			return
+		}
+		blas.dgemv(.trans, a.m, a.n, alpha, a.data, a.n, u, 1, 0.0, mut v, 1)
+		return
+	} $else {
+		adata := a.data
+		rows := a.m
+		cols := a.n
+		for i in 0 .. cols {
+			mut sum := T(0)
+			for j in 0 .. rows {
+				sum += adata[j * cols + i] * u[j]
+			}
+			v[i] = alpha * sum
+		}
+	}
+}
+
 // matrix_vector_mul returns the matrix-vector multiplication
 //
 // v = alpha⋅a⋅u    ⇒    vi = alpha * aij * uj
 //
 pub fn matrix_vector_mul[T Numeric](alpha T, a &Matrix[T], u []T) []T {
-	$if T is f64 {
-		mut v := []f64{len: a.m}
-		if a.m < 9 && a.n < 9 {
-			for i in 0 .. a.m {
-				v[i] = T(0)
-				for j := 0; j < a.n; j++ {
-					v[i] += alpha * a.get(i, j) * u[j]
-				}
-			}
-			return v
-		}
-		blas.dgemv(.no_trans, a.m, a.n, alpha, a.data, a.n, u, 1, 0.0, mut v, 1)
-		return v
-	} $else {
-		mut v := []T{len: a.m}
-		for i in 0 .. a.m {
-			v[i] = T(0)
-			for j := 0; j < a.n; j++ {
-				v[i] += alpha * a.get(i, j) * u[j]
-			}
-		}
-		return v
+	if a.m < 0 || a.n < 0 || a.data.len < a.m * a.n {
+		panic('la.matrix_vector_mul: invalid matrix storage ${a.m}x${a.n} (data=${a.data.len})')
 	}
+	if u.len < a.n {
+		panic('la.matrix_vector_mul: dimension mismatch (a=${a.m}x${a.n}, u=${u.len})')
+	}
+	mut v := []T{len: a.m}
+	matrix_vector_mul_into(mut v, alpha, a, u)
+	return v
 }
 
 // matrix_tr_vector_mul returns the transpose(matrix)-vector multiplication
@@ -333,29 +450,15 @@ pub fn matrix_vector_mul[T Numeric](alpha T, a &Matrix[T], u []T) []T {
 // v = alpha⋅aᵀ⋅u    ⇒    vi = alpha * aji * uj = alpha * uj * aji
 //
 pub fn matrix_tr_vector_mul[T Numeric](alpha T, a &Matrix[T], u []T) []T {
-	$if T is f64 {
-		mut v := []f64{len: a.n}
-		if a.m < 9 && a.n < 9 {
-			for i in 0 .. a.n {
-				v[i] = T(0)
-				for j := 0; j < a.m; j++ {
-					v[i] += alpha * a.get(j, i) * u[j]
-				}
-			}
-			return v
-		}
-		blas.dgemv(.trans, a.m, a.n, alpha, a.data, a.n, u, 1, 0.0, mut v, 1)
-		return v
-	} $else {
-		mut v := []T{len: a.n}
-		for i in 0 .. a.n {
-			v[i] = T(0)
-			for j := 0; j < a.m; j++ {
-				v[i] += alpha * a.get(j, i) * u[j]
-			}
-		}
-		return v
+	if a.m < 0 || a.n < 0 || a.data.len < a.m * a.n {
+		panic('la.matrix_tr_vector_mul: invalid matrix storage ${a.m}x${a.n} (data=${a.data.len})')
 	}
+	if u.len < a.m {
+		panic('la.matrix_tr_vector_mul: dimension mismatch (a=${a.m}x${a.n}, u=${u.len})')
+	}
+	mut v := []T{len: a.n}
+	matrix_tr_vector_mul_into(mut v, alpha, a, u)
+	return v
 }
 
 // vector_vector_tr_mul returns the matrix = vector-transpose(vector) multiplication
@@ -408,14 +511,40 @@ pub fn matrix_matrix_mul_f32(mut c []f32, m int, n int, k int, alpha f32, a []f3
 // matrix_matrix_mul returns the matrix multiplication (scaled)
 //
 //  c := alpha⋅a⋅b    ⇒    cij := alpha * aik * bkj
+@[direct_array_access]
 pub fn matrix_matrix_mul(mut c Matrix[f64], alpha f64, a &Matrix[f64], b &Matrix[f64]) {
+	if a.m < 0 || a.n < 0 || b.m < 0 || b.n < 0 || c.m < 0 || c.n < 0 || a.n != b.m
+		|| c.m != a.m || c.n != b.n || a.data.len < a.m * a.n || b.data.len < b.m * b.n
+		|| c.data.len < c.m * c.n {
+		panic('la.matrix_matrix_mul: incompatible matrix dimensions a=${a.m}x${a.n}, b=${b.m}x${b.n}, c=${c.m}x${c.n}')
+	}
 	if c.m < 6 && c.n < 6 && a.n < 30 {
-		for i in 0 .. c.m {
-			for j := 0; j < c.n; j++ {
-				c.set(i, j, 0.0)
-				for k := 0; k < a.n; k++ {
-					c.add(i, j, alpha * a.get(i, k) * b.get(k, j))
+		adata := a.data
+		bdata := b.data
+		cm := c.m
+		cn := c.n
+		an := a.n
+		bn := b.n
+		for i in 0 .. cm {
+			a_row := i * an
+			c_row := i * cn
+			for j in 0 .. cn {
+				mut sum0 := 0.0
+				mut sum1 := 0.0
+				mut sum2 := 0.0
+				mut sum3 := 0.0
+				mut k := 0
+				for ; k + 4 <= an; k += 4 {
+					sum0 += adata[a_row + k] * bdata[k * bn + j]
+					sum1 += adata[a_row + k + 1] * bdata[(k + 1) * bn + j]
+					sum2 += adata[a_row + k + 2] * bdata[(k + 2) * bn + j]
+					sum3 += adata[a_row + k + 3] * bdata[(k + 3) * bn + j]
 				}
+				mut sum := (sum0 + sum1) + (sum2 + sum3)
+				for ; k < an; k++ {
+					sum += adata[a_row + k] * bdata[k * bn + j]
+				}
+				c.data[c_row + j] = alpha * sum
 			}
 		}
 		return
@@ -428,14 +557,29 @@ pub fn matrix_matrix_mul(mut c Matrix[f64], alpha f64, a &Matrix[f64], b &Matrix
 //
 //  c := alpha⋅aᵀ⋅b    ⇒    cij := alpha * aki * bkj
 //
+@[direct_array_access]
 pub fn matrix_tr_matrix_mul(mut c Matrix[f64], alpha f64, a &Matrix[f64], b &Matrix[f64]) {
+	if a.m < 0 || a.n < 0 || b.m < 0 || b.n < 0 || c.m < 0 || c.n < 0 || a.m != b.m
+		|| c.m != a.n || c.n != b.n || a.data.len < a.m * a.n || b.data.len < b.m * b.n
+		|| c.data.len < c.m * c.n {
+		panic('la.matrix_tr_matrix_mul: incompatible matrix dimensions a=${a.m}x${a.n}, b=${b.m}x${b.n}, c=${c.m}x${c.n}')
+	}
 	if c.m < 6 && c.n < 6 && a.m < 30 {
-		for i in 0 .. c.m {
-			for j := 0; j < c.n; j++ {
-				c.set(i, j, 0.0)
-				for k := 0; k < a.m; k++ {
-					c.add(i, j, alpha * a.get(k, i) * b.get(k, j))
+		adata := a.data
+		bdata := b.data
+		cm := c.m
+		cn := c.n
+		am := a.m
+		an := a.n
+		bn := b.n
+		for i in 0 .. cm {
+			c_row := i * cn
+			for j in 0 .. cn {
+				mut sum := 0.0
+				for k in 0 .. am {
+					sum += adata[k * an + i] * bdata[k * bn + j]
 				}
+				c.data[c_row + j] = alpha * sum
 			}
 		}
 		return

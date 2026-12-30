@@ -25,6 +25,7 @@ pub fn (a &CSRMatrix[f64]) preconditioned_bicgstab(b []f64, tolerance f64, max_i
 	return bicgstab_impl(a, b, tolerance, max_iterations, diagonal)
 }
 
+@[direct_array_access]
 fn bicgstab_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, diagonal []f64) !BiCGSTABResult {
 	if a.m != a.n {
 		return error('bicgstab requires a square matrix, got ${a.m}x${a.n}')
@@ -38,22 +39,26 @@ fn bicgstab_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, 
 	if max_iterations <= 0 {
 		return error('bicgstab maximum iterations must be positive')
 	}
-	for value in b {
-		if !math.is_finite(value) {
-			return error('bicgstab right-hand side must contain only finite values')
-		}
+	if !all_finite_f64(b) {
+		return error('bicgstab right-hand side must contain only finite values')
 	}
-	for value in a.x {
-		if !math.is_finite(value) {
-			return error('bicgstab matrix values must be finite')
-		}
+	if !all_finite_f64(a.x) {
+		return error('bicgstab matrix values must be finite')
 	}
 
-	mut x := []f64{len: a.n}
+	n := a.n
+	unpreconditioned := diagonal.len == 0
+	mut x := []f64{len: n}
 	mut r := b.clone()
-	mut r_hat := r.clone()
-	mut p := []f64{len: a.n}
-	mut v := []f64{len: a.n}
+	mut r_hat := b.clone()
+	mut p := []f64{len: n}
+	mut v := []f64{len: n}
+	mut s := []f64{len: n}
+	mut t := []f64{len: n}
+	mut true_residual := []f64{len: n}
+	mut p_dir := if unpreconditioned { []f64{} } else { []f64{len: n} }
+	mut s_dir := if unpreconditioned { []f64{} } else { []f64{len: n} }
+
 	norm_b := stable_vector_norm(b)!
 	target := tolerance * norm_b
 	if !math.is_finite(target) {
@@ -72,25 +77,25 @@ fn bicgstab_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, 
 			return error('bicgstab shadow residual product became non-finite')
 		}
 		if rho == 0.0 {
-			return bicgstab_finish(a, b, x, iteration, target, true)
+			return bicgstab_finish_into(a, b, x, mut true_residual, iteration, target, true)
 		}
 		beta := (rho / previous_rho) * (alpha / omega)
 		if !math.is_finite(beta) {
 			return error('bicgstab step coefficient became non-finite')
 		}
-		for i in 0 .. a.n {
-			p[i] = r[i] + beta * (p[i] - omega * v[i])
+		for i in 0 .. n {
+			pi := r[i] + beta * (p[i] - omega * v[i])
+			if !sparse_is_finite(pi) {
+				return error('bicgstab search direction became non-finite')
+			}
+			p[i] = pi
 		}
-		if !finite_f64_vector(p) {
-			return error('bicgstab search direction became non-finite')
+		if !unpreconditioned {
+			apply_right_jacobi_preconditioner_into(p, diagonal, mut p_dir, 'preconditioned_bicgstab')!
 		}
-		p_direction := if diagonal.len == 0 {
-			p.clone()
-		} else {
-			apply_right_jacobi_preconditioner(p, diagonal, 'preconditioned_bicgstab')!
-		}
-		v = a.matvec(p_direction)!.clone()
-		if !finite_f64_vector(v) {
+		p_active := if unpreconditioned { p } else { p_dir }
+		a.matvec_into_unchecked(p_active, mut v)
+		if !all_finite_f64(v) {
 			return error('bicgstab matrix product became non-finite')
 		}
 		denominator := vector_dot(r_hat, v)
@@ -98,45 +103,46 @@ fn bicgstab_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, 
 			return error('bicgstab alpha denominator became non-finite')
 		}
 		if denominator == 0.0 {
-			return bicgstab_finish(a, b, x, iteration, target, true)
+			return bicgstab_finish_into(a, b, x, mut true_residual, iteration, target, true)
 		}
 		alpha = rho / denominator
 		if !math.is_finite(alpha) {
 			return error('bicgstab alpha became non-finite')
 		}
-		mut s := []f64{len: a.n}
-		for i in 0 .. a.n {
-			s[i] = r[i] - alpha * v[i]
-		}
-		if !finite_f64_vector(s) {
-			return error('bicgstab intermediate residual became non-finite')
+		for i in 0 .. n {
+			si := r[i] - alpha * v[i]
+			if !sparse_is_finite(si) {
+				return error('bicgstab intermediate residual became non-finite')
+			}
+			s[i] = si
 		}
 		s_norm := stable_vector_norm(s)!
 		if s_norm <= target {
-			for i in 0 .. a.n {
-				x[i] += alpha * p_direction[i]
+			for i in 0 .. n {
+				x[i] += alpha * p_active[i]
 			}
-			true_residual, true_residual_norm := bicgstab_true_residual(a, b, x)!
+			true_residual_norm := bicgstab_true_residual_into(a, b, x, mut true_residual)!
 			if true_residual_norm <= target {
 				return bicgstab_result(x, iteration + 1, true_residual_norm, target, false)
 			}
-			r = true_residual.clone()
-			r_hat = r.clone()
-			p = []f64{len: a.n}
-			v = []f64{len: a.n}
+			for i in 0 .. n {
+				r[i] = true_residual[i]
+				r_hat[i] = true_residual[i]
+				p[i] = 0.0
+				v[i] = 0.0
+			}
 			previous_rho = 1.0
 			alpha = 1.0
 			omega = 1.0
 			continue
 		}
 
-		s_direction := if diagonal.len == 0 {
-			s.clone()
-		} else {
-			apply_right_jacobi_preconditioner(s, diagonal, 'preconditioned_bicgstab')!
+		if !unpreconditioned {
+			apply_right_jacobi_preconditioner_into(s, diagonal, mut s_dir, 'preconditioned_bicgstab')!
 		}
-		t := a.matvec(s_direction)!
-		if !finite_f64_vector(t) {
+		s_active := if unpreconditioned { s } else { s_dir }
+		a.matvec_into_unchecked(s_active, mut t)
+		if !all_finite_f64(t) {
 			return error('bicgstab second matrix product became non-finite')
 		}
 		t_squared := vector_dot(t, t)
@@ -144,40 +150,42 @@ fn bicgstab_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, 
 			return error('bicgstab second matrix product norm became non-finite')
 		}
 		if t_squared == 0.0 {
-			for i in 0 .. a.n {
-				x[i] += alpha * p_direction[i]
+			for i in 0 .. n {
+				x[i] += alpha * p_active[i]
 			}
-			return bicgstab_finish(a, b, x, iteration + 1, target, true)
+			return bicgstab_finish_into(a, b, x, mut true_residual, iteration + 1, target, true)
 		}
 		omega = vector_dot(t, s) / t_squared
 		if !math.is_finite(omega) {
 			return error('bicgstab omega became non-finite')
 		}
 		if omega == 0.0 {
-			for i in 0 .. a.n {
-				x[i] += alpha * p_direction[i]
+			for i in 0 .. n {
+				x[i] += alpha * p_active[i]
 			}
-			return bicgstab_finish(a, b, x, iteration + 1, target, true)
+			return bicgstab_finish_into(a, b, x, mut true_residual, iteration + 1, target, true)
 		}
-		mut next_r := []f64{len: a.n}
-		for i in 0 .. a.n {
-			x[i] += alpha * p_direction[i] + omega * s_direction[i]
-			next_r[i] = s[i] - omega * t[i]
+		for i in 0 .. n {
+			xi := x[i] + alpha * p_active[i] + omega * s_active[i]
+			ri := s[i] - omega * t[i]
+			if !sparse_is_finite(xi) || !sparse_is_finite(ri) {
+				return error('bicgstab solution or residual became non-finite')
+			}
+			x[i] = xi
+			r[i] = ri
 		}
-		if !finite_f64_vector(x) || !finite_f64_vector(next_r) {
-			return error('bicgstab solution or residual became non-finite')
-		}
-		r = next_r.clone()
 		residual_norm := stable_vector_norm(r)!
 		if residual_norm <= target {
-			true_residual, true_residual_norm := bicgstab_true_residual(a, b, x)!
+			true_residual_norm := bicgstab_true_residual_into(a, b, x, mut true_residual)!
 			if true_residual_norm <= target {
 				return bicgstab_result(x, iteration + 1, true_residual_norm, target, false)
 			}
-			r = true_residual.clone()
-			r_hat = r.clone()
-			p = []f64{len: a.n}
-			v = []f64{len: a.n}
+			for i in 0 .. n {
+				r[i] = true_residual[i]
+				r_hat[i] = true_residual[i]
+				p[i] = 0.0
+				v[i] = 0.0
+			}
 			previous_rho = 1.0
 			alpha = 1.0
 			omega = 1.0
@@ -185,22 +193,22 @@ fn bicgstab_impl(a &CSRMatrix[f64], b []f64, tolerance f64, max_iterations int, 
 		}
 		previous_rho = rho
 	}
-	return bicgstab_finish(a, b, x, max_iterations, target, false)
+	return bicgstab_finish_into(a, b, x, mut true_residual, max_iterations, target, false)
 }
 
-fn bicgstab_true_residual(a &CSRMatrix[f64], b []f64, x []f64) !([]f64, f64) {
-	ax := a.matvec(x)!
-	mut residual := []f64{len: b.len}
+@[direct_array_access]
+fn bicgstab_true_residual_into(a &CSRMatrix[f64], b []f64, x []f64, mut residual []f64) !f64 {
+	a.matvec_into_unchecked(x, mut residual)
 	for i in 0 .. b.len {
-		residual[i] = b[i] - ax[i]
+		residual[i] = b[i] - residual[i]
 	}
-	return residual, stable_vector_norm(residual)!
+	return stable_vector_norm(residual)
 }
 
 fn bicgstab_result(x []f64, iterations int, residual_norm f64, target f64, breakdown bool) BiCGSTABResult {
 	converged := residual_norm <= target
 	return BiCGSTABResult{
-		x:             x.clone()
+		x:             x
 		iterations:    iterations
 		residual_norm: residual_norm
 		converged:     converged
@@ -208,16 +216,7 @@ fn bicgstab_result(x []f64, iterations int, residual_norm f64, target f64, break
 	}
 }
 
-fn bicgstab_finish(a &CSRMatrix[f64], b []f64, x []f64, iterations int, target f64, breakdown bool) !BiCGSTABResult {
-	_, residual_norm := bicgstab_true_residual(a, b, x)!
+fn bicgstab_finish_into(a &CSRMatrix[f64], b []f64, x []f64, mut residual []f64, iterations int, target f64, breakdown bool) !BiCGSTABResult {
+	residual_norm := bicgstab_true_residual_into(a, b, x, mut residual)!
 	return bicgstab_result(x, iterations, residual_norm, target, breakdown)
-}
-
-fn finite_f64_vector(values []f64) bool {
-	for value in values {
-		if !math.is_finite(value) {
-			return false
-		}
-	}
-	return true
 }

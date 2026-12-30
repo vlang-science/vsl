@@ -591,12 +591,6 @@ fn right_jacobi_preconditioner(a &CSRMatrix[f64], method string) ![]f64 {
 	return diagonal
 }
 
-fn apply_right_jacobi_preconditioner(vector []f64, diagonal []f64, method string) ![]f64 {
-	mut result := []f64{len: vector.len}
-	apply_right_jacobi_preconditioner_into(vector, diagonal, mut result, method)!
-	return result
-}
-
 @[direct_array_access]
 fn apply_right_jacobi_preconditioner_into(vector []f64, diagonal []f64, mut out []f64, method string) ! {
 	for index in 0 .. vector.len {

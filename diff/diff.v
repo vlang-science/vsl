@@ -12,20 +12,18 @@ pub fn backward(f func.Fn, x f64) (f64, f64) {
 	* the step size which will minimize the error in calculating f'.
 	*/
 	mut h := prec.sqrt_f64_epsilon
-	mut a := []f64{}
-	mut d := []f64{}
-	mut k := 0
-	mut i := 0
+	mut a := [3]f64{}
+	mut d := [3]f64{}
 	/*
 	Algorithm based on description on pg. 204 of Conte and de Boor
 	* (CdB) - coefficients of Newton form of polynomial of degree 2.
 	*/
-	for i = 0; i < 3; i++ {
-		a << x + (f64(i) - 2.0) * h
-		d << f.eval(a[i])
+	for i in 0 .. 3 {
+		a[i] = x + (f64(i) - 2.0) * h
+		d[i] = f.eval(a[i])
 	}
-	for k = 1; k < 4; k++ {
-		for i = 0; i < 3 - k; i++ {
+	for k in 1 .. 4 {
+		for i in 0 .. 3 - k {
 			d[i] = (d[i + 1] - d[i]) / (a[i + k] - a[i])
 		}
 	}
@@ -52,20 +50,18 @@ pub fn forward(f func.Fn, x f64) (f64, f64) {
 	* the step size which will minimize the error in calculating f'.
 	*/
 	mut h := prec.sqrt_f64_epsilon
-	mut a := []f64{}
-	mut d := []f64{}
-	mut k := 0
-	mut i := 0
+	mut a := [3]f64{}
+	mut d := [3]f64{}
 	/*
 	Algorithm based on description on pg. 204 of Conte and de Boor
 	* (CdB) - coefficients of Newton form of polynomial of degree 2.
 	*/
-	for i = 0; i < 3; i++ {
-		a << x + f64(i) * h
-		d << f.eval(a[i])
+	for i in 0 .. 3 {
+		a[i] = x + f64(i) * h
+		d[i] = f.eval(a[i])
 	}
-	for k = 1; k < 4; k++ {
-		for i = 0; i < 3 - k; i++ {
+	for k in 1 .. 4 {
+		for i in 0 .. 3 - k {
 			d[i] = (d[i + 1] - d[i]) / (a[i + k] - a[i])
 		}
 	}
@@ -92,20 +88,18 @@ pub fn central(f func.Fn, x f64) (f64, f64) {
 	* the step size which will minimize the error in calculating f'.
 	*/
 	mut h := prec.sqrt_f64_epsilon
-	mut a := []f64{}
-	mut d := []f64{}
-	mut k := 0
-	mut i := 0
+	mut a := [4]f64{}
+	mut d := [4]f64{}
 	/*
 	Algorithm based on description on pg. 204 of Conte and de Boor
 	* (CdB) - coefficients of Newton form of polynomial of degree 3.
 	*/
-	for i = 0; i < 4; i++ {
-		a << x + (f64(i) - 2.0) * h
-		d << f.eval(a[i])
+	for i in 0 .. 4 {
+		a[i] = x + (f64(i) - 2.0) * h
+		d[i] = f.eval(a[i])
 	}
-	for k = 1; k < 5; k++ {
-		for i = 0; i < 3 - k; i++ {
+	for k in 1 .. 5 {
+		for i in 0 .. 3 - k {
 			d[i] = (d[i + 1] - d[i]) / (a[i + k] - a[i])
 		}
 	}
