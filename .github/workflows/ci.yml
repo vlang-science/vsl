@@ -592,13 +592,27 @@ jobs:
 
     strategy:
       fail-fast: false
-      max-parallel: 1
+      # Run pure-v and c-backend as separate jobs so no single macOS runner
+      # hits the timeout while keeping full coverage for both debug and --prod.
+      max-parallel: 2
       matrix:
         include:
           - os: macos-latest
             flags: ""
+            backend: pure-v
+            backend_flags: ""
+          - os: macos-latest
+            flags: ""
+            backend: c-backend
+            backend_flags: "--use-cblas --use-lapacke"
           - os: macos-latest
             flags: "--prod"
+            backend: pure-v
+            backend_flags: ""
+          - os: macos-latest
+            flags: "--prod"
+            backend: c-backend
+            backend_flags: "--use-cblas --use-lapacke"
 
     steps:
       - name: Checkout VSL
@@ -632,16 +646,10 @@ jobs:
       - name: Install dependencies
         id: install_dependencies
         if: ${{ success() && !cancelled() && steps.v_doctor.outcome == 'success' }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          brew install coreutils
-          brew install gcc
-          brew install libomp
-          brew install hdf5
-          brew install open-mpi
-          brew install openblas
-          brew install lapack
-          brew install opencl-headers
-          brew install vulkan-headers
+          brew install coreutils gcc libomp hdf5 open-mpi openblas lapack opencl-headers vulkan-headers
 
       - name: Export Homebrew BLAS/LAPACK paths
         id: export_homebrew_blas_lapack_paths
@@ -656,21 +664,13 @@ jobs:
             echo "PKG_CONFIG_PATH=${OPENBLAS_PREFIX}/lib/pkgconfig:${LAPACK_PREFIX}/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           } >> "$GITHUB_ENV"
 
-      - name: Execute Tests using Pure V Backend
-        id: execute_tests_using_pure_v_backend
+      - name: Execute Tests on macOS (${{ matrix.backend }})
+        id: execute_tests_on_macos
         if: ${{ success() && !cancelled() && steps.export_homebrew_blas_lapack_paths.outcome == 'success' }}
         run: |
           cd ~/.vmodules
           v wipe-cache
-          vsl/bin/test
-
-      - name: Execute Tests using Pure V Backend with Pure C Backend
-        id: execute_tests_using_pure_v_backend_with_pure_c_backend
-        if: ${{ success() && !cancelled() && steps.execute_tests_using_pure_v_backend.outcome == 'success' }}
-        run: |
-          cd ~/.vmodules
-          v wipe-cache
-          vsl/bin/test --use-cblas --use-lapacke
+          vsl/bin/test ${{ matrix.flags }} ${{ matrix.backend_flags }}
 
   ci-gate:
     name: CI Gate
