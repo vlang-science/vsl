@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-beta.10] - 2026-12-31
+
+### Added
+- `la/scratch.v`: Added zero-alloc `ScratchArena` and refactored
+  `la/{bicgstab,blas,densesol,sparse_iterative,sparse_solvers}.v` and
+  `diff/diff.v` to reuse scratch buffers in-place with tightened bounds guards,
+  plus `benchmarks/scratch_la_bench.v` and `la/scratch_test.v` (#929).
+- `la/fast_kernels.v`: Added zero-alloc 4-wide unrolled pure-V kernels
+  `dot_fast`, `axpy_fast`, overflow/underflow-safe `nrm2_fast`, aliasing-safe
+  `add_inplace`, `mul_inplace`, `fma_inplace`, `matvec_fast`, and cache-tiled
+  i-k-j `gemm_tiled` with `beta` accumulation, plus unit tests in
+  `la/fast_kernels_test.v` (#930).
+- `stats/fast_summary.v`: Added zero-alloc shift-centered, division-free
+  4-wide unrolled `summary_fast`, `mean_variance_std`, and
+  `summary_fast_omit_nonfinite` with non-finite and overflow guards, plus unit
+  tests in `stats/fast_summary_test.v` (#930).
+
+### Changed
+- Lockstep beta release paired with `vtl@v0.2.0-beta.10`.
+- `ci`: Fixed `matrix.flags` (`--prod`) forwarding to `vsl/bin/test`, split
+  macOS `pure-v` and `c-backend` jobs for parallel execution, and batched
+  Homebrew installs (#930).
+
 ## [0.2.0-beta.9] - 2026-12-29
 
 ### Fixed
