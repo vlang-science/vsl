@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+Graduates the `0.2.0-beta.*` series (`v0.2.0-beta.1` through `v0.2.0-beta.10`) to the
+first stable `v0.2.0` release, paired in lockstep with `vlang-science/vtl` `v0.2.0`.
+
+### Highlights
+- **Linear Algebra, BLAS/LAPACK & Fast Kernels**: Runtime-dispatched AVX2+FMA
+  BLAS/math kernels, L2-blocked `dgemm`/`cm_dgemm`/`cm_dtrsm`, level-3 BLAS blocked
+  `dgetrf` and `dpotrf`, `lapack64.dgesdd` divide-and-conquer SVD, unblocked LQ
+  factorization, zero-copy strided `MatrixView`, CSR sparse arithmetic and multi-RHS
+  sparse LU/iterative solvers, zero-alloc `ScratchArena` (`la/scratch.v`), and
+  zero-alloc 4-wide unrolled pure-V kernels (`dot_fast`, `axpy_fast`, `nrm2_fast`,
+  `add_inplace`, `mul_inplace`, `fma_inplace`, `matvec_fast`, `gemm_tiled`).
+- **Statistics & Distributions**: Zero-alloc shift-centered, division-free 4-wide
+  unrolled `summary_fast`, `mean_variance_std`, and `summary_fast_omit_nonfinite`
+  with non-finite/overflow guards, plus origin-anchored mergeable streaming
+  covariance and correlation.
+- **GPU & Multi-Backend Compute**: Pooled CUDA residency/transfer telemetry,
+  out-of-the-box Windows `-d cuda` builds, `cuda.checked_byte_size` overflow guards,
+  clean `cuda/gpu` compilation, gated CUDA LayerNorm GPU checks, plus Vulkan and
+  OpenCL/VCL compute backends.
+- **ML & Preprocessing**: Gradient boosting classifier and regressor, `ColumnTransformer`,
+  polynomial and Huber regression, agglomerative clustering, truncated SVD, and
+  scikit-learn / GSL migration guides.
+- **Signal Processing, FFT & Wavelets**: STFT/ISTFT spectrogram, Butterworth IIR
+  filter design, Daubechies-2 wavelets, periodic spectral operations on all nonempty
+  lengths, and local polynomial interpolation.
+- **Special Functions, Calculus & Arbitrary Precision**: Neural-network activation and
+  loss functions (`mse`, `mae`, `bce`, `huber`), real-order spherical Bessel functions,
+  log-domain toolkit, Bose/Fermi occupation functions, configurable finite differences,
+  complex-step derivatives, forward dual-number arithmetic, and arbitrary-precision
+  decimal (`float`).
+- **Tooling, Toolchain & Ecosystem Standards**: Upgraded to V `0.5.3` (`vlib/simd`,
+  `sync.parallel_for`), migrated scripts to `.vsh`, added BLAS/LAPACK correctness
+  oracle and reproducible benchmark matrix, parallel macOS CI (`pure-v` / `c-backend`),
+  and organization governance docs (`MAINTAINERS.md`, `CITATION.cff`, `CODE_OF_CONDUCT.md`).
+
+### Changed
+- Graduated from `0.2.0-beta.10` to stable `0.2.0`, paired in lockstep with
+  `vtl@v0.2.0`.
+
 ## [0.2.0-beta.10] - 2026-12-31
 
 ### Added
