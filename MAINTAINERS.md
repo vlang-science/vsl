@@ -20,7 +20,7 @@ This document defines ownership, triage and review SLAs, release cadence, and CI
 
 ## Release Cadence
 
-- **Versioning:** Semantic Versioning (`v0.2.0-beta.6`, ...) synchronized in lockstep with
+- **Versioning:** Semantic Versioning (`v0.2.0`, ...) synchronized in lockstep with
   [`vlang-science/vtl`](https://github.com/vlang-science/vtl).
 - **Dependencies:** `vsl` keeps `dependencies: []` in `v.mod`.
 - **CI Runners:** GitHub-hosted `ubuntu-24.04` / `ubuntu-22.04` / `macos` / `windows` runners
