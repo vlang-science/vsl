@@ -43,3 +43,13 @@ produce them return an error or saturate in `to_f64`.
 
 The design rationale and staged plan are recorded in ADR-003
 (`docs/adr/ADR-003-pluggable-number-representations.md`).
+
+## Relationship with V Stdlib `math.decimal`
+
+For general fixed-point and financial arithmetic (exponents in `[-100, 100]`,
+fixed-scale formatting, minor units), prefer V's standard library `math.decimal`.
+
+`vsl.float.decimal` remains focused on scientific arbitrary-precision decimal
+arithmetic with extended exponents (`±1_000_000`) and explicit `Context{precision, rounding}`.
+Convert seamlessly between both representations with `Decimal.from_stdlib(d)` and
+`d.to_stdlib_decimal()!`.
