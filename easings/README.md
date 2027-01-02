@@ -1,9 +1,12 @@
 # Easing Functions
 
 > [!IMPORTANT]
-> **`vsl.easings` is deprecated** in favor of V's standard library [`math.easing`](https://modules.vlang.io/math.easing.html).
-> Existing functions remain available throughout `v0.2.x` for backward compatibility and are planned for removal in `v1.0.0`.
-> The `animate()` frame-sampling helper has been upstreamed to `vlang/v` (`math.easing.animate`, PR [#39825](https://github.com/vlang/v/pull/39825)).
+> **`vsl.easings` is deprecated** in favor of V's standard library
+> [`math.easing`](https://modules.vlang.io/math.easing.html).
+> Existing functions remain available throughout `v0.2.x` for backward
+> compatibility and are scheduled for removal in `v1.0.0`.
+> The `animate()` frame-sampling helper has been upstreamed to `vlang/v`
+> (`math.easing.animate`, PR [#39825](https://github.com/vlang/v/pull/39825)).
 
 ## Migration to `math.easing`
 
@@ -21,9 +24,11 @@
 | `easings.elastic_ease_{in,out,in_out}` | `easing.{in,out,in_out}_elastic` |
 | `easings.back_ease_{in,out,in_out}` | `easing.{in,out,in_out}_back` |
 | `easings.bounce_ease_{in,out,in_out}` | `easing.{in,out,in_out}_bounce` |
-| `easings.animate` | `easing.animate` (upstreamed in `vlang/v#39825`) |
+| `easings.animate` | `easing.animate` (upstream `vlang/v#39825`) |
 
-Note: `math.easing` follows the canonical [easings.net](https://easings.net/) formulas (fixing historical formula discrepancies in `vsl.easings.sine_ease_in` and `sine_ease_out`).
+Note: `math.easing` follows canonical [easings.net](https://easings.net/)
+formulas (fixing historical formula discrepancies in `vsl.easings.sine_ease_in`
+and `sine_ease_out`).
 
 ## Legacy Usage
 

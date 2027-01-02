@@ -6,6 +6,7 @@ import benchmark
 
 // Config configures generic benchmark runs.
 @[deprecated: 'use vlib/benchmark or x.benchmark for generic benchmarking; vsl.util focuses on scientific FLOPS helpers']
+@[deprecated_after: '2028-01-01']
 pub struct Config {
 pub:
 	sizes       []int
@@ -42,6 +43,7 @@ pub fn calculate_gflops_gemv(m int, n int, time_ns f64) f64 {
 
 // run_benchmark executes `f` with warmup and timed iterations, returning mean duration in nanoseconds.
 @[deprecated: 'use vlib/benchmark or x.benchmark.setup() for generic benchmarking']
+@[deprecated_after: '2028-01-01']
 pub fn run_benchmark(config Config, f fn ()) f64 {
 	mut b := benchmark.new_benchmark()
 
