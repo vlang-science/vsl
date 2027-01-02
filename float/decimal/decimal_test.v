@@ -138,3 +138,18 @@ fn test_decimal_divide_rejects_out_of_range_exponent() {
 		assert false, 'expected out-of-range quotient exponent to return an error'
 	}
 }
+
+fn test_decimal_stdlib_round_trip() {
+	for text in ['0', '42', '-123.456', '0.000125', '1500'] {
+		vsl_val := Decimal.from_string(text)!
+		std_val := vsl_val.to_stdlib_decimal()!
+		roundtrip := Decimal.from_stdlib(std_val)
+		assert roundtrip.equals(vsl_val)
+		assert roundtrip.to_string() == vsl_val.to_string()
+	}
+	// Very large scientific exponents fail cleanly rather than allocating unbounded BigInts.
+	huge := Decimal.from_string('1e50000')!
+	if _ := huge.to_stdlib_decimal() {
+		assert false, 'expected to_stdlib_decimal to reject exponent > 1000'
+	}
+}

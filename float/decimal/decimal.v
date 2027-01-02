@@ -2,7 +2,12 @@ module decimal
 
 import math
 import math.big
+import math.decimal as std_decimal
 import strconv
+
+// max_stdlib_positive_exponent guards against allocating huge powers of ten
+// when converting positive-exponent scientific decimals into `math.decimal`.
+const max_stdlib_positive_exponent = 1_000
 
 // max_exponent bounds exponent magnitudes so aligning two values can never
 // allocate an unbounded power of ten.
@@ -483,4 +488,25 @@ pub fn (a Decimal) to_string() string {
 // str renders the value for printing.
 pub fn (a Decimal) str() string {
 	return a.to_string()
+}
+
+// Decimal.from_stdlib converts a V standard library `math.decimal.Decimal`
+// into a `vsl.float.decimal.Decimal` with exact precision.
+pub fn Decimal.from_stdlib(d std_decimal.Decimal) Decimal {
+	return normalize(d.coefficient(), -d.scale())
+}
+
+// to_stdlib_decimal converts `a` into a V standard library `math.decimal.Decimal`.
+// Non-positive exponents map directly to `scale = -a.exponent`; positive exponents
+// up to `1_000` expand the integer coefficient by `10^exponent` so no precision is lost.
+// Returns an error if `a.exponent > 1_000` to avoid unbounded BigInt allocations.
+pub fn (a Decimal) to_stdlib_decimal() !std_decimal.Decimal {
+	if a.exponent <= 0 {
+		return std_decimal.new(a.coefficient, -a.exponent)
+	}
+	if a.exponent > max_stdlib_positive_exponent {
+		return error('vsl.float.decimal: exponent ${a.exponent} exceeds stdlib conversion bound (${max_stdlib_positive_exponent})')
+	}
+	scaled := a.coefficient * ten_power(a.exponent)
+	return std_decimal.new(scaled, 0)
 }

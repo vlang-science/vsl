@@ -1,10 +1,31 @@
 # Easing Functions
 
-This is a pure V module that provides easing functions calculation.
+> [!IMPORTANT]
+> **`vsl.easings` is deprecated** in favor of V's standard library [`math.easing`](https://modules.vlang.io/math.easing.html).
+> Existing functions remain available throughout `v0.2.x` for backward compatibility and are planned for removal in `v1.0.0`.
+> The `animate()` frame-sampling helper has been upstreamed to `vlang/v` (`math.easing.animate`, PR [#39825](https://github.com/vlang/v/pull/39825)).
 
-## Usage
+## Migration to `math.easing`
 
-Use the `animate` function to apply an easing function over a range of numbers
+| `vsl.easings` (deprecated) | V stdlib `math.easing` |
+| --- | --- |
+| `easings.EasingFn` | `easing.EasingFN` |
+| `easings.linear_interpolation` | `easing.linear` |
+| `easings.quadratic_ease_{in,out,in_out}` | `easing.{in,out,in_out}_quad` |
+| `easings.cubic_ease_{in,out,in_out}` | `easing.{in,out,in_out}_cubic` |
+| `easings.quartic_ease_{in,out,in_out}` | `easing.{in,out,in_out}_quart` |
+| `easings.quintic_ease_{in,out,in_out}` | `easing.{in,out,in_out}_quint` |
+| `easings.sine_ease_{in,out,in_out}` | `easing.{in,out,in_out}_sine` |
+| `easings.circular_ease_{in,out,in_out}` | `easing.{in,out,in_out}_circ` |
+| `easings.exponential_ease_{in,out,in_out}` | `easing.{in,out,in_out}_expo` |
+| `easings.elastic_ease_{in,out,in_out}` | `easing.{in,out,in_out}_elastic` |
+| `easings.back_ease_{in,out,in_out}` | `easing.{in,out,in_out}_back` |
+| `easings.bounce_ease_{in,out,in_out}` | `easing.{in,out,in_out}_bounce` |
+| `easings.animate` | `easing.animate` (upstreamed in `vlang/v#39825`) |
+
+Note: `math.easing` follows the canonical [easings.net](https://easings.net/) formulas (fixing historical formula discrepancies in `vsl.easings.sine_ease_in` and `sine_ease_out`).
+
+## Legacy Usage
 
 ```v
 module main
