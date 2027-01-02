@@ -9,8 +9,8 @@ authors:
 repository-code: "https://github.com/vlang-science/vsl"
 url: "https://vlang-science.github.io/vsl/"
 license: MIT
-version: "0.2.0"
-date-released: "2027-01-01"
+version: "0.2.1"
+date-released: "2027-01-02"
 keywords:
   - vlang
   - scientific-computing

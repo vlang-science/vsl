@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-01-02
+
+Paired patch release with `vlang-science/vtl` `v0.2.1`.
+
+### Added
+- `util/arena_scratch.c.v`: Adopted V stdlib `vlib/arena` via `util.ArenaWorkspace`
+  and `util.with_arena_scratch` for bounded-memory scratch scopes (#939).
+- `float/decimal`: Added exact round-trip stdlib interop (`Decimal.from_stdlib`
+  and `to_stdlib_decimal`) with V's `math.decimal` (#939).
+- CI: Added optional simulated H100 CUDA LayerNorm validation workflow (#905).
+
+### Deprecated
+- `easings`: Marked `vsl.easings` functions with `@[deprecated]` and
+  `@[deprecated_after: '2028-01-01']` in favor of V stdlib `math.easing`,
+  including a migration table in `easings/README.md` (#939).
+- `util/benchmark.v`: Deprecated generic `util.Config` and `util.run_benchmark`
+  in favor of `vlib/benchmark` / `x.benchmark`, retaining scientific FLOPS helpers
+  (#939).
+
 ## [0.2.0] - 2027-01-01
 
 Graduates the `0.2.0-beta.*` series (`v0.2.0-beta.1` through `v0.2.0-beta.10`) to the
